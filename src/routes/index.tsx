@@ -1,6 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Download, FileText, Plus, Trash2, Upload } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { putStory } from "@/lib/rp";
+import { analyzeImport } from "@/lib/rp.functions";
+import { downloadText, exportJson, parseExport, printPdf, safeName, storyFromAnalysis } from "@/lib/transfer";
 import { deleteStory, loadStories, type Story } from "@/lib/rp";
 import { sceneUrl } from "@/lib/visuals";
 import { Pic } from "@/components/visuals";
@@ -20,6 +24,27 @@ export const Route = createFileRoute("/")({
 function Home() {
   const [stories, setStories] = useState<Story[] | null>(null);
   useEffect(() => setStories(loadStories()), []);
+  const analyze = useServerFn(analyzeImport);
+  const [busy, setBusy] = useState(false);
+  async function onImport(f: File | undefined) {
+    if (!f) return;
+    setBusy(true);
+    try {
+      const text = await f.text();
+      let story = parseExport(text);
+      if (!story) {
+        const r = await analyze({ data: { text: text.slice(0, 200000) } });
+        if (!r.result) throw new Error(r.error ?? "failed");
+        story = storyFromAnalysis(JSON.parse(r.result));
+      }
+      putStory(story);
+      setStories(loadStories());
+    } catch {
+      alert("Couldn't import that file. Use a .json export or a text file of the RP.");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <main className="bg-hero min-h-screen px-4 pb-24 pt-10">
@@ -33,6 +58,12 @@ function Home() {
         >
           <Plus className="h-5 w-5" /> New story
         </Link>
+
+        <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-2xl border border-border bg-card px-5 py-3 font-semibold">
+          <Upload className="h-4 w-4" /> {busy ? "Reading your RP…" : "Import RP (file, chat log or notes)"}
+          <input type="file" accept=".json,.txt,.md,.html,.log,text/*" className="hidden" disabled={busy}
+            onChange={(e) => { void onImport(e.target.files?.[0]); e.target.value = ""; }} />
+        </label>
 
         <div className="mt-8 space-y-3">
           {stories?.length === 0 && (
@@ -57,6 +88,13 @@ function Home() {
                   <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{last?.text.replace(/\*/g, "") ?? "…"}</p>
                   </div>
                 </Link>
+                <button aria-label="Export story file" className="px-2 text-muted-foreground hover:text-primary"
+                  onClick={() => downloadText(exportJson(s), `${safeName(s.title)}.json`, "application/json")}>
+                  <Download className="h-4 w-4" />
+                </button>
+                <button aria-label="Export story as PDF" className="px-2 text-muted-foreground hover:text-primary" onClick={() => printPdf(s)}>
+                  <FileText className="h-4 w-4" />
+                </button>
                 <button
                   aria-label="Delete story"
                   className="px-4 text-muted-foreground hover:text-destructive"

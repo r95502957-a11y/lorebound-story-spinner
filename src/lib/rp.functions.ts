@@ -101,3 +101,29 @@ ${data.cast.join("\n") || "(none)"}`,
       return { result: null, error: "update failed" };
     }
   });
+
+export const analyzeImport = createServerFn({ method: "POST" })
+  .inputValidator((d: unknown) => z.object({ text: z.string().min(1).max(200000) }).parse(d))
+  .handler(async ({ data }) => {
+    try {
+      const text = await runText(
+        "You read roleplay material (chat logs, summaries, character/world notes, or a mix) and rebuild it so the story can continue exactly where it ended. Be faithful; never invent events. Output ONLY valid JSON.",
+        `=== MATERIAL ===
+${data.text.slice(-180000)}
+
+Return JSON:
+{"title":"","fandom":"source/world or 'Original world'","character":"player character name + short description","canon":"terse bullet canon/world sheet: characters present with their canon personality at this point, world rules, abilities and limits",
+"arc":"current canon arc + exact position, or ''","upcoming":["next canon events in order (max 10), [] if original"],
+"facts":["important established facts: events, injuries, items, relationships, who knows what, promises (max 40)"],
+"chapters":[{"title":"","summary":""}],"checkpoint":"2-4 sentences: exactly where the story stands now, pending actions",
+"hud":{"location":"","time":"","condition":"","nearby":[""],"threads":[""]},
+"messages":[{"role":"user"|"gm","text":""}]  // the LAST up to 12 roleplay messages verbatim if the material contains chat; player turns = user. If no chat, one gm message that recaps the current scene and ends on the player's turn.
+}`,
+        true,
+      );
+      return { result: JSON.stringify(parseLooseJson(text)), error: null };
+    } catch (e) {
+      console.error(e);
+      return { result: null, error: "Couldn't read that file." };
+    }
+  });
