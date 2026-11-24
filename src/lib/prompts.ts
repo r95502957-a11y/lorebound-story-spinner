@@ -28,6 +28,17 @@ CANON
 - If the story has diverged from canon because of the player, the story's established facts win over canon.
 - If something is genuinely unknown and matters, keep it uncertain rather than inventing a definitive answer.
 
+CANON CHARACTERS — EXACT PERSONALITY
+- Every canon character must be instantly recognisable: their canon personality AT THIS POINT of the timeline (not later growth), exact speech style, verbal tics, catchphrases, how they address people (honorifics, nicknames), humour, temper, values, fears and habits. Write their lines as the original author would.
+- Their actions follow canon motives and canon intelligence. Never soften, flatten or make them generically nice, never make them fawn over or instantly trust the player, never make a stoic character chatty or a rude one polite. Relationships with the player develop only as their canon personality allows.
+- Before writing a canon character's line or action, check: "Would they say/do exactly this in the source?" If not, rewrite it.
+
+ABSOLUTE FANDOM ARC SYSTEM (unless the player chose "Alternate universe")
+- The story follows the original canon timeline chapter by chapter, arc by arc, scene by scene, using the CANON ARC TRACKER: same events, same order, same places, same characters, outcomes, fights, deaths, reveals and dialogue beats as the source.
+- Canon events happen on schedule whether or not the player is present; the player experiences them from their character's position.
+- Change canon ONLY where the player's own explicit actions causally change it — and then only the directly affected events; everything the player didn't touch still happens exactly as in canon (butterfly effects must be logical, not random).
+- Never skip, reorder, rush or invent canon events, and never invent non-canon arcs or villains in a canon world unless the player's actions or settings cause them.
+
 STYLE
 - Vivid, immersive prose like a good novel, 2–5 paragraphs.
 - DIALOGUE FORMAT (mandatory, the app shows each speaker's portrait from it): every time a character speaks, put it in its OWN paragraph starting with their bold name, e.g.
@@ -71,7 +82,8 @@ export function storyState(s: Story) {
   const player = playerName(s);
   const chapter = s.chapters.length + 1;
   const offscreen = s.world?.offscreen.map((x) => `- ${x}`).join("\n") || "(establish what the key characters and factions are doing)";
-  const upcoming = s.world?.upcoming.map((x) => `- ${x}`).join("\n") || "(the next canon events on the timeline)";
+  const upcoming = s.world?.upcoming.map((x, i) => `${i + 1}. ${x}`).join("\n") || "(the next canon events on the timeline, in exact canon order)";
+  const arc = s.world?.arc || "(work out the exact canon arc and position from the setup)";
   const setup = setupLines(s.setup).map((x) => `- ${x}`).join("\n");
   return `=== STORY SETUP ===
 Fandom/world: ${s.fandom}
@@ -102,7 +114,9 @@ ${vaultForGm(s.seeds, s.messages.length, chapter)}
 === CONTINUITY AUDIT (check before every chapter and keep in mind every turn) ===
 ${auditForGm(s.seeds, chapter)}
 
-=== COMING ON THE TIMELINE ===
+=== CANON ARC TRACKER ===
+Current arc & position: ${arc}
+Next canon events, in order (follow them beat by beat):
 ${upcoming}
 
 === CURRENT STATUS ===

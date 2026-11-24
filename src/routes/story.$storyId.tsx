@@ -56,7 +56,7 @@ type LedgerResult = {
   newCast?: Look[];
   castChanges?: Look[];
   scene?: { show?: boolean; description?: string; place?: string; photo?: string };
-  world?: { offscreen?: unknown[]; upcoming?: unknown[] };
+  world?: { offscreen?: unknown[]; upcoming?: unknown[]; arc?: unknown };
   seeds?: SeedResult;
 };
 
@@ -134,6 +134,7 @@ function StoryPage() {
         world: {
           offscreen: cleanList(r.world?.offscreen, cur.world?.offscreen ?? []),
           upcoming: cleanList(r.world?.upcoming, cur.world?.upcoming ?? []),
+          arc: typeof r.world?.arc === "string" && r.world.arc.trim() ? r.world.arc.trim().slice(0, 300) : cur.world?.arc,
         },
         seeds: mergeSeeds(cur.seeds ?? [], r.seeds, { chapter: cur.chapters.length + 1, messages: s.messages.length, player: playerName(cur) }),
       };
@@ -720,7 +721,7 @@ function WorldTab({ story }: { story: Story }) {
       </div>
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-widest text-accent">Coming on the timeline</span>
+          <span className="text-xs font-semibold uppercase tracking-widest text-accent">{spoilers && story.world?.arc ? `Now: ${story.world.arc}` : "Coming on the timeline"}</span>
           <button onClick={() => setSpoilers(!spoilers)} className="rounded-full bg-secondary px-3 py-1 text-xs">
             {spoilers ? "Hide" : "Show spoilers"}
           </button>

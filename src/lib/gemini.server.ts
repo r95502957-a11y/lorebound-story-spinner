@@ -6,8 +6,8 @@ const GOOGLE_URL = "https://generativelanguage.googleapis.com";
 // Thinking is kept minimal where the model allows it: first words arrive in ~1s instead of ~5s.
 export type GeminiModel = { model: string; thinking?: "minimal" | "low" };
 export const GEMINI_MODELS: GeminiModel[] = [
-  { model: "gemini-3.5-flash-lite", thinking: "minimal" },
   { model: "gemini-3.5-flash", thinking: "minimal" },
+  { model: "gemini-3.5-flash-lite", thinking: "minimal" },
   { model: "gemini-3.1-flash-lite", thinking: "minimal" },
   { model: "gemini-3.8-flash", thinking: "minimal" },
   { model: "gemini-4-hydrogen" },

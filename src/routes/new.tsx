@@ -60,6 +60,7 @@ function NewStory() {
       style: res.style,
       wiki: res.wiki,
       cast: [],
+      world: { offscreen: [], upcoming: res.timeline ?? [], arc: res.arc || undefined },
     };
     const playerName = character.split(/[,.\n]/)[0]?.trim().slice(0, 40) || "You";
     story.cast = [newCastMember(story, playerName, res.playerLook || character.slice(0, 300), true, res.playerCanon)];
