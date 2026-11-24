@@ -6,10 +6,11 @@ const GOOGLE_URL = "https://generativelanguage.googleapis.com";
 // Thinking is kept minimal where the model allows it: first words arrive in ~1s instead of ~5s.
 export type GeminiModel = { model: string; thinking?: "minimal" | "low" };
 export const GEMINI_MODELS: GeminiModel[] = [
-  { model: "gemini-4-hydrogen" },
+  { model: "gemini-3.5-flash-lite", thinking: "minimal" },
   { model: "gemini-3.5-flash", thinking: "minimal" },
-  { model: "gemini-3.8-flash", thinking: "low" },
   { model: "gemini-3.1-flash-lite", thinking: "minimal" },
+  { model: "gemini-3.8-flash", thinking: "minimal" },
+  { model: "gemini-4-hydrogen" },
   { model: "gemini-flash-latest", thinking: "low" },
 ];
 
@@ -72,7 +73,12 @@ async function open(
   }
 }
 
-const FIRST_BYTE_TIMEOUT_MS = 20000;
+const FIRST_BYTE_TIMEOUT_MS = 9000;
+// If the first model hasn't answered by then, a backup model starts in parallel; the faster one wins.
+const HEDGE_AFTER_MS = 1800;
+// A model that just hit its limit is skipped for a while instead of being retried every message.
+const COOLDOWN_MS = 90_000;
+const cooling = new Map<string, number>();
 
 // Unrestricted fiction: Google's adjustable content filters are switched off (its fixed child-safety filter always stays on).
 export const SAFETY_OFF = [
@@ -97,10 +103,22 @@ export function pickChatModels(names: string[]) {
 }
 
 let listed: { at: number; models: string[] } | null = null;
+let listing: Promise<void> | null = null;
 async function allModels(): Promise<GeminiModel[]> {
-  const extra: string[] = [];
+  if (!listed || Date.now() - listed.at > 3600_000) listing ??= refreshList().finally(() => (listing = null));
+  // Very first call only: wait for the full list so there are backups beyond the preferred few.
+  if (!listed && listing) await Promise.race([listing, new Promise((r) => setTimeout(r, 1500))]);
+  const extra = listed?.models ?? [];
+  const seen = new Set(GEMINI_MODELS.map((m) => m.model));
+  const all = [...GEMINI_MODELS, ...extra.filter((m) => !seen.has(m) && seen.add(m)).map((model) => ({ model }))];
+  const now = Date.now();
+  const ready = all.filter((m) => (cooling.get(m.model) ?? 0) < now);
+  return ready.length ? [...ready, ...all.filter((m) => !ready.includes(m))] : all;
+}
+
+async function refreshList() {
   try {
-    if (!listed || Date.now() - listed.at > 3600_000) {
+    {
       const r = await fetch(`${base()}/v1beta/models?pageSize=1000`, { headers: headers() });
       if (r.ok) {
         const j = (await r.json()) as { models?: { name: string; supportedGenerationMethods?: string[] }[] };
@@ -110,34 +128,57 @@ async function allModels(): Promise<GeminiModel[]> {
         listed = { at: Date.now(), models: pickChatModels(names) };
       }
     }
-    extra.push(...(listed?.models ?? []));
   } catch (e) {
     console.error("Gemini model list failed", e);
   }
-  const seen = new Set(GEMINI_MODELS.map((m) => m.model));
-  return [...GEMINI_MODELS, ...extra.filter((m) => !seen.has(m) && seen.add(m)).map((model) => ({ model }))];
 }
 
 /** Streams text deltas from Gemini, falling back to another model on temporary failures. */
 export async function geminiStream(instructions: string, turns: ChatTurn[], json = false) {
-  let res: Response | null = null;
+  const models = await allModels();
   let lastErr = "";
-  for (const m of await allModels()) {
-    try {
-      res = await open(m, instructions, turns, json);
-    } catch (e) {
-      lastErr = e instanceof Error ? e.message : String(e);
-      console.error(`Gemini ${m.model} network error: ${lastErr}`);
-      res = null;
-      continue;
-    }
-    if (res.ok && res.body) break;
-    lastErr = await res.text();
-    console.error(`Gemini ${m.model} failed [${res.status}]: ${lastErr.slice(0, 300)}`);
-    // A model-specific 400 (e.g. unsupported setting) on one model shouldn't stop the chain.
-    if (!shouldTryNextModel(res.status) && !(res.status === 400 && /model|thinking|not supported/i.test(lastErr))) break;
-  }
-  if (!res || !res.ok || !res.body) throw new GeminiError(res?.status ?? 502, lastErr || "Gemini failed");
+  let lastStatus = 502;
+  let next = 0;
+  let stop = false;
+  const res = await new Promise<Response | null>((resolve) => {
+    let running = 0;
+    let done = false;
+    const launch = () => {
+      if (done || stop || next >= models.length) {
+        if (!done && running === 0) { done = true; resolve(null); }
+        return;
+      }
+      const m = models[next++]!;
+      running++;
+      let hedge: ReturnType<typeof setTimeout> | null = setTimeout(() => { hedge = null; if (!done) launch(); }, HEDGE_AFTER_MS);
+      open(m, instructions, turns, json)
+        .then(async (r) => {
+          if (r.ok && r.body) {
+            if (done) { r.body.cancel().catch(() => {}); return; }
+            done = true;
+            resolve(r);
+            return;
+          }
+          lastStatus = r.status;
+          lastErr = await r.text();
+          console.error(`Gemini ${m.model} failed [${r.status}]: ${lastErr.slice(0, 300)}`);
+          if (r.status === 429 || r.status === 403 || r.status === 404) cooling.set(m.model, Date.now() + COOLDOWN_MS);
+          else if (r.status >= 500) cooling.set(m.model, Date.now() + 20_000);
+          if (!shouldTryNextModel(r.status) && !(r.status === 400 && /model|thinking|not supported/i.test(lastErr))) stop = true;
+        })
+        .catch((e) => {
+          lastErr = e instanceof Error ? e.message : String(e);
+          console.error(`Gemini ${m.model} network error: ${lastErr}`);
+        })
+        .finally(() => {
+          running--;
+          if (hedge) { clearTimeout(hedge); hedge = null; }
+          if (!done) launch();
+        });
+    };
+    launch();
+  });
+  if (!res || !res.body) throw new GeminiError(lastStatus, lastErr || "Gemini failed");
   const reader = res.body.getReader();
   const dec = new TextDecoder();
   return (async function* () {

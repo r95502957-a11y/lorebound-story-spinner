@@ -15,8 +15,8 @@ export const buildCanonSheet = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     try {
       const text = await runText(
-        "You are a meticulous canon lore expert for fiction. Be accurate; never invent canon. If the world is original, build a short consistent world bible instead.",
-        `Write a compact CANON SHEET (max ~400 words, bullet points) for a roleplay.
+        "You are a meticulous canon lore expert for fiction. Be accurate; never invent canon. If the world is original, build a short consistent world bible instead. These notes are for an AI, not a human: write terse telegraphic bullets (drop articles and filler, keep every name, fact, ability and limit).",
+        `Write a compact CANON SHEET (max ~250 words, terse bullet points) for a roleplay.
 Fandom/world: ${data.fandom}
 Player character: ${data.character}
 Starting point: ${data.start || "a canon-appropriate opening"}
