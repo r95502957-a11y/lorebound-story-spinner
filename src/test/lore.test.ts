@@ -30,7 +30,7 @@ describe("Chekhov's vault", () => {
     const hinted = mergeSeeds([sword], { updates: [{ id: "S1", status: "hinted", hint: "An old smith flinches at the lion runes" }] }, { chapter: 15, messages: 300 });
     expect(hinted[0]).toMatchObject({ status: "hinted", hints: ["An old smith flinches at the lion runes"] });
     const back = mergeSeeds(hinted, { updates: [{ id: "S1", status: "dormant" }] }, { chapter: 16, messages: 310 });
-    expect(back[0]!.status).toBe("hinted");
+    expect(back[0]?.status).toBe("hinted");
   });
 
   it("marks the chapter a seed was revealed in", () => {
@@ -99,5 +99,38 @@ describe("continuity JSON", () => {
   it("survives code fences, comments and trailing commas", () => {
     const text = '```json\n{\n "checkpoint": "At the gate // not a comment", // note\n "newFacts": [ {"text": "a"}, ],\n}\n```';
     expect(parseLooseJson(text)).toEqual({ checkpoint: "At the gate // not a comment", newFacts: [{ text: "a" }] });
+  });
+});
+
+describe("mystery and discovery continuity", () => {
+  it("keeps the underlying answer and hidden history fixed despite later attempted rewrites", () => {
+    const out = mergeSeeds([sword], { new: [{ seen: sword.seen, truth: "A newly invented impostor's blade", origin: "Made yesterday" }] }, { chapter: 20, messages: 400 });
+    expect(out).toHaveLength(1);
+    expect(out[0]?.truth).toBe("The broken sword of King Valerius");
+    expect(out[0]?.origin).toBe("Shattered in the Sunken War 300 years ago");
+  });
+
+  it("accumulates distinct clues across chapters without counting repeated evidence twice", () => {
+    const first = mergeSeeds([sword], { updates: [{ id: "S1", status: "hinted", hint: "The lion crest matches the royal tomb" }] }, { chapter: 12, messages: 240 });
+    const second = mergeSeeds(first, { updates: [{ id: "S1", hint: "A war record describes the king's blade breaking" }, { id: "S1", hint: "The lion crest matches the royal tomb" }] }, { chapter: 30, messages: 600 });
+    expect(second[0]?.hints).toEqual(["The lion crest matches the royal tomb", "A war record describes the king's blade breaking"]);
+    expect(second[0]?.lastChapter).toBe(30);
+  });
+
+  it("preserves the logical explanation of a false lead rather than replacing it with a secret", () => {
+    const ordinary = mergeSeeds([], { new: [{ seen: "A scorched kettle", truth: "Burnt by a careless cook", ordinary: true }] }, { chapter: 1, messages: 1 });
+    const later = mergeSeeds(ordinary, { new: [{ seen: "A scorched kettle", truth: "A signal from a secret cult", origin: "Placed by the cult" }] }, { chapter: 15, messages: 300 });
+    expect(later).toHaveLength(1);
+    expect(later[0]).toMatchObject({ ordinary: true, truth: "Burnt by a careless cook" });
+    expect(auditSeeds(later, 100).overdue).toEqual([]);
+  });
+
+  it("keeps discovered identities revealed and available to later turns", () => {
+    const identity = { ...sword, seen: "The masked envoy's royal signet", truth: "The envoy is King Valerius", origin: "The king went into exile after the war" };
+    const revealed = mergeSeeds([identity], { updates: [{ id: "S1", status: "revealed" }] }, { chapter: 80, messages: 1600 });
+    const later = mergeSeeds(revealed, { updates: [{ id: "S1", status: "dormant" }] }, { chapter: 81, messages: 1620 });
+    expect(later[0]).toMatchObject({ status: "revealed", revealedChapter: 80, truth: "The envoy is King Valerius" });
+    expect(auditSeeds(later, 81).ripe).toEqual([]);
+    expect(vaultForGm(later, 1620, 81)).toContain("The envoy is King Valerius");
   });
 });

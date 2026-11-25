@@ -14,3 +14,5 @@
 - [x] Branches: start a new copy of the story from any message
 - [x] Unrestricted RP: mature/dark content allowed, no refusals or moralizing (minors never sexualized)
 - [x] Faster memory update after each reply
+- [x] Performance consequences: persistent injuries/fatigue, meaningful equipment and earned/counterable skills
+- [x] Mystery and discovery: fixed answers, hidden histories/identities, chapter-spanning clues, logical false leads and lasting discovery consequences

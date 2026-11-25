@@ -34,3 +34,4 @@ use the editor.
 - Planted story details and their hidden truths live in Story.seeds, merged by pure helpers in src/lib/lore.ts and fed back to the GM every turn — seeds never vanish or regress, so payoffs can land hundreds of chapters later.
 - Rewind/branch restore memory from per-reply snapshots (Msg.after, newest few only) via pure helpers in src/lib/timeline.ts; regenerate also rewinds — so undone replies never leave facts, lore or chapters behind.
 - Self-repair: auto-retry, cut-off continuation, save repair/backup, clear error messages (src/lib/repair.ts) — failures fix themselves first, then explain exactly what's wrong.
+- Performance and discovery consequences reuse the existing facts/HUD/world ledger and mystery vault rather than a parallel state store, so saves, exports and rewind remain compatible.

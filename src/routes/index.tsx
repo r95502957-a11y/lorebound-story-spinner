@@ -16,6 +16,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Canon-accurate AI roleplay with a Game Master that never forgets." },
       { property: "og:title", content: "Absolute RP — Your stories" },
       { property: "og:description", content: "Canon-accurate AI roleplay with a Game Master that never forgets." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Home,

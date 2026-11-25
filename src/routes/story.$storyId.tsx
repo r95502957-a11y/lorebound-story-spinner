@@ -29,6 +29,8 @@ export const Route = createFileRoute("/story/$storyId")({
       { name: "description", content: "Your ongoing roleplay with the Absolute RP Game Master." },
       { property: "og:title", content: "Story — Absolute RP" },
       { property: "og:description", content: "Your ongoing roleplay with the Absolute RP Game Master." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: StoryPage,

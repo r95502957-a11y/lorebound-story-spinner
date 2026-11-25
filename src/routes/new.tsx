@@ -14,6 +14,8 @@ export const Route = createFileRoute("/new")({
       { name: "description", content: "Pick a fandom and your character to start a canon-accurate roleplay." },
       { property: "og:title", content: "New story — Absolute RP" },
       { property: "og:description", content: "Pick a fandom and your character to start a canon-accurate roleplay." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: NewStory,

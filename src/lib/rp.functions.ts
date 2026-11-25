@@ -95,7 +95,13 @@ Update continuity. Return JSON:
 }
 
 === CURRENT CAST (name: look) ===
-${data.cast.join("\n") || "(none)"}`,
+${data.cast.join("\n") || "(none)"}
+
+PERFORMANCE & DISCOVERY CONTINUITY
+- Use newFacts for important established injuries/fatigue (who, severity, affected performance, recovery), equipment (owner, meaningful properties/limits, damage/ammunition/loss/repair), and earned skill progress or demonstrated failures/counters. Combine related changes into concise facts within the existing max 6; never invent numerical stats or advancement not shown in the exchange. hud.condition reflects the player's current injuries and fatigue, not an automatic reset.
+- Remove a condition or equipment/skill fact ONLY when an explicit event makes it outdated; include its updated replacement when still relevant. Omission from the latest scene is not recovery, repair or forgetting. Preserve enduring properties and mastery limits.
+- Each new mystery needs a fixed underlying answer and independent origin, including secret identities/hidden histories when relevant; respect canon and existing vault truths. Record genuinely new clues in seeds.updates.hint, across chapters; do not rewrite a secret to match speculation. False leads have a coherent mundane explanation or an established mistaken/lying source, not random deception.
+- A discovery is confirmed only if actually demonstrated/revealed, not guessed. Record the discovered truth and who learned it in newFacts ONLY after revelation; carry causal changes to relationships, access, conflicts and faction plans into checkpoint, chapterSummary and world.offscreen/upcoming as applicable. Do not expose unrevealed secrets in player-facing facts/HUD, or grant absent NPCs unexplained knowledge. Preserve unaffected canon events.`,
         true,
       );
       return { result: JSON.stringify(parseLooseJson(text)), error: null };
