@@ -1,6 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { parseLooseJson } from "./lore";
+import { friendlyError } from "./repair";
+
+const why = (e: unknown) => friendlyError((e as { status?: number }).status ?? 500, e instanceof Error ? e.message : "");
 
 async function runText(instructions: string, input: string, json = false) {
   const { geminiText } = await import("./gemini.server");
@@ -50,7 +53,7 @@ TIMELINE: the next 10 canon events in exact canon order, chapter by chapter, sep
       };
     } catch (e) {
       console.error(e);
-      return { canon: "", title: data.fandom, style: "", cover: "", playerLook: "", wiki: "", playerCanon: false, arc: "", timeline: [] as string[], error: "Couldn't prepare canon notes." };
+      return { canon: "", title: data.fandom, style: "", cover: "", playerLook: "", wiki: "", playerCanon: false, arc: "", timeline: [] as string[], error: `Couldn't prepare canon notes. ${why(e)}` };
     }
   });
 
@@ -124,6 +127,6 @@ Return JSON:
       return { result: JSON.stringify(parseLooseJson(text)), error: null };
     } catch (e) {
       console.error(e);
-      return { result: null, error: "Couldn't read that file." };
+      return { result: null, error: `Couldn't read that file. ${why(e)}` };
     }
   });

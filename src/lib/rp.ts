@@ -1,6 +1,7 @@
 // Shared, browser-safe story types + localStorage store.
 import type { LoreSeed } from "./lore";
 import type { Snap } from "./timeline";
+import { repairStories } from "./repair";
 export type Msg = {
   id: string;
   role: "user" | "gm";
@@ -123,22 +124,52 @@ export function uid() {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+const BACKUP = KEY + "-backup";
+
+/** Loads stories, repairing broken ones; falls back to the automatic backup if the save is unreadable. */
 export function loadStories(): Story[] {
   if (typeof window === "undefined") return [];
-  try {
-    return JSON.parse(localStorage.getItem(KEY) || "[]") as Story[];
-  } catch {
-    return [];
+  for (const k of [KEY, BACKUP]) {
+    try {
+      const raw = localStorage.getItem(k);
+      if (raw == null) continue;
+      return repairStories(JSON.parse(raw));
+    } catch (e) {
+      console.error(`Saved stories unreadable (${k}), trying backup`, e);
+    }
   }
+  return [];
+}
+
+/** Frees space: keeps only the newest rewind snapshot per story and drops uploaded-picture copies in old snapshots. */
+function slim(s: Story[]): Story[] {
+  return s.map((st) => {
+    let kept = 0;
+    const messages = [...st.messages].reverse().map((m): Msg => { if (m.after && kept++ >= 1) { const { after: _drop, ...rest } = m; return rest; } return m; }).reverse();
+    return { ...st, messages };
+  });
+}
+
+function write(s: Story[]) {
+  const json = JSON.stringify(s);
+  localStorage.setItem(KEY, json);
+  try { localStorage.setItem(BACKUP, json); } catch { localStorage.removeItem(BACKUP); }
 }
 
 export function saveStories(s: Story[]) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(s));
+    write(s);
   } catch (e) {
-    console.error("Couldn't save stories (device storage full?)", e);
-    if (typeof window !== "undefined")
-      alert("Your device storage for this app is full. Remove a few uploaded pictures or old stories.");
+    console.error("Storage full, cleaning up and retrying", e);
+    try {
+      localStorage.removeItem(BACKUP);
+      for (const k of Object.keys(localStorage)) if (/picture|cache/i.test(k) && k !== KEY) localStorage.removeItem(k);
+      localStorage.setItem(KEY, JSON.stringify(slim(s)));
+    } catch (e2) {
+      console.error("Couldn't save stories even after cleanup", e2);
+      if (typeof window !== "undefined")
+        alert("Device storage is full even after automatic cleanup. Export and remove an old story, or remove uploaded pictures.");
+    }
   }
 }
 

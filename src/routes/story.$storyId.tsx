@@ -2,11 +2,12 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, BookOpen, GitBranch, Globe2, History, MessageCircleQuestion, Pencil, RotateCcw, Send, Trash2, X } from "lucide-react";
-import { getStory, loadStories, putStory, setupLines, uid, type CastMember, type Fact, type Hud, type Msg, type Story } from "@/lib/rp";
+import { getStory, loadStories, putStory, saveStories, setupLines, uid, type CastMember, type Fact, type Hud, type Msg, type Story } from "@/lib/rp";
 import { buildContext, gmText, playerName, recentTranscript, storyState } from "@/lib/prompts";
 import { branchFrom, rewindTo, withSnap } from "@/lib/timeline";
 import { updateLedger } from "@/lib/rp.functions";
 import { mergeSeeds, type SeedResult } from "@/lib/lore";
+import { friendlyError, isRetryable } from "@/lib/repair";
 import { findPictures } from "@/lib/pictures.functions";
 import { applyPictures, needsAiOnly, pendingPictures } from "@/lib/real-pictures";
 import {
@@ -31,7 +32,34 @@ export const Route = createFileRoute("/story/$storyId")({
     ],
   }),
   component: StoryPage,
+  errorComponent: ({ error }) => <StoryCrash error={error as Error} />,
 });
+
+/** Self-repair for page crashes: repair saved data and reload once by itself, then offer a button. */
+function StoryCrash({ error }: { error: Error }) {
+  useEffect(() => {
+    saveStories(loadStories());
+    if (!sessionStorage.getItem("rp-auto-reloaded")) {
+      sessionStorage.setItem("rp-auto-reloaded", "1");
+      window.location.reload();
+    }
+    const t = setTimeout(() => sessionStorage.removeItem("rp-auto-reloaded"), 15000);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <div className="mx-auto max-w-md p-6 text-sm">
+      <p className="font-semibold">This story page crashed and couldn't fix itself.</p>
+      <p className="mt-2 text-muted-foreground">Problem: {error?.message || "unknown error"}. Your story is saved.</p>
+      <button
+        className="mt-4 rounded-lg border border-border px-3 py-2"
+        onClick={() => { saveStories(loadStories()); sessionStorage.removeItem("rp-auto-reloaded"); window.location.reload(); }}
+      >
+        Repair and reload
+      </button>
+      <Link to="/" className="ml-3 underline">Home</Link>
+    </div>
+  );
+}
 
 function renderText(text: string) {
   return text.split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g).map((part, i) => {
@@ -72,6 +100,7 @@ function StoryPage() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
   const [panel, setPanel] = useState(false);
   const [activeMsg, setActiveMsg] = useState<string | null>(null);
   const [typingId, setTypingId] = useState<string | null>(null);
@@ -86,6 +115,12 @@ function StoryPage() {
   const box = useRef<HTMLTextAreaElement>(null);
   const ledgerFn = useServerFn(updateLedger);
   const started = useRef(false);
+
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(""), 6000);
+    return () => clearTimeout(t);
+  }, [note]);
 
   const commit = useCallback((s: Story) => {
     ref.current = s;
@@ -105,19 +140,34 @@ function StoryPage() {
         (n) => !findCast(cast, n),
       );
       setSyncing((n) => n + 1);
-      const res = await ledgerFn({
-        data: {
+      const input = {
           context: storyState(s),
           transcript: recent,
           facts: s.facts.map((f) => f.text),
           cast: cast.map((c) => `${c.name}${c.isPlayer ? " (player character)" : ""}: ${c.look}`),
           needLooks,
           opening: s.messages.filter((m) => m.role === "gm").length === 1,
-        },
-      })
-        .catch(() => null)
-        .finally(() => setSyncing((n) => n - 1));
-      const r = (res?.result ? JSON.parse(res.result) : null) as LedgerResult | null;
+      };
+      // self-repair: retry the memory step up to 3 times; if it still fails, the next reply's update covers it
+      let r: LedgerResult | null = null;
+      for (let i = 0; i < 3 && !r; i++) {
+        if (i) await new Promise((w) => setTimeout(w, 800 * i));
+        const res = await ledgerFn({ data: input }).catch(() => null);
+        try {
+          const j = res?.result ? (JSON.parse(res.result) as unknown) : null;
+          if (j && typeof j === "object" && !Array.isArray(j)) r = j as LedgerResult;
+        } catch { /* broken data → retry */ }
+      }
+      setSyncing((n) => n - 1);
+      if (!r) setNote("Memory update failed 3 times; it will catch up after your next message.");
+      if (r) {
+        if (!Array.isArray(r.newFacts)) r.newFacts = [];
+        if (!Array.isArray(r.removeFacts)) r.removeFacts = [];
+        if (!Array.isArray(r.newCast)) r.newCast = [];
+        if (!Array.isArray(r.castChanges)) r.castChanges = [];
+        if (r.hud && typeof r.hud !== "object") delete r.hud;
+        if (r.hud) for (const k of ["nearby", "threads"] as const) if (r.hud[k] !== undefined && !Array.isArray(r.hud[k])) delete r.hud[k];
+      }
       const cur = ref.current;
       if (!r || !cur || cur.id !== s.id) return;
       // the reply was rewound or regenerated meanwhile → this memory belongs to a timeline that no longer exists
@@ -198,27 +248,58 @@ function StoryPage() {
       let s: Story = { ...base, messages: [...base.messages, { id: gmId, role: "gm", text: "" }] };
       commit(s);
       try {
-        const res = await fetch("/api/gm", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            instructions: buildContext(base),
-            messages: recentTranscript(base).map((m) => ({ role: m.role, text: gmText(m) })),
-          }),
-        });
-        if (!res.ok || !res.body) throw new Error(await res.text());
-        const reader = res.body.getReader();
-        const dec = new TextDecoder();
+        const msgs = recentTranscript(base).map((m) => ({ role: m.role, text: gmText(m) }));
         let text = "";
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          text += dec.decode(value, { stream: true });
-          s = { ...s, messages: s.messages.map((m) => (m.id === gmId ? { ...m, text } : m)) };
-          ref.current = s;
-          setStory(s);
+        let fixed = "";
+        let lastStatus = 0;
+        let ok = false;
+        // self-repair: retry busy/limit/network/empty failures, and continue a reply that got cut off mid-way
+        for (let attempt = 0; attempt < 4; attempt++) {
+          if (attempt) await new Promise((w) => setTimeout(w, 700 * attempt));
+          if (typeof navigator !== "undefined" && !navigator.onLine) { lastStatus = 0; continue; }
+          const send = text
+            ? [...msgs, { role: "gm" as const, text }, { role: "user" as const, text: "((Your last reply was cut off. Continue it seamlessly from the exact last word. Do not repeat anything.))" }]
+            : msgs;
+          let res: Response;
+          try {
+            res = await fetch("/api/gm", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ instructions: buildContext(base), messages: send }),
+            });
+          } catch { lastStatus = 0; fixed = "a connection hiccup"; continue; }
+          if (!res.ok || !res.body) {
+            lastStatus = res.status;
+            const msg = await res.text().catch(() => "");
+            if (!isRetryable(res.status)) throw new Error(msg || friendlyError(res.status));
+            fixed = "a busy Gemini model";
+            continue;
+          }
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          const before = text;
+          let chunk = "";
+          let cut = false;
+          for (;;) {
+            const { done, value } = await reader.read().catch(() => ({ done: true, value: undefined, broke: true }) as const);
+            if (done) break;
+            chunk += dec.decode(value, { stream: true });
+            const i = chunk.indexOf("\u0000CUT:");
+            if (i >= 0) { lastStatus = Number(chunk.slice(i + 5)) || 500; chunk = chunk.slice(0, i); cut = true; }
+            text = before + (before && chunk && !/^\s/.test(chunk) ? " " : "") + chunk;
+            s = { ...s, messages: s.messages.map((m) => (m.id === gmId ? { ...m, text } : m)) };
+            ref.current = s;
+            setStory(s);
+            if (cut) break;
+          }
+          if (cut && lastStatus === 451 && !chunk.trim() && !before) throw new Error(friendlyError(451));
+          if (cut || !chunk.trim()) { if (!chunk.trim() && !cut) lastStatus = 204; fixed = cut ? "a cut-off reply" : "an empty reply"; continue; }
+          ok = true;
+          break;
         }
-        if (!text.trim()) throw new Error("Gemini sent back an empty reply for this turn. Tap Retry, or reword your message.");
+        if (!text.trim()) throw new Error(friendlyError(lastStatus));
+        if (!ok) setNote(`This reply may be incomplete: ${friendlyError(lastStatus)}`);
+        else if (fixed) setNote(`Fixed ${fixed} automatically.`);
         // A pure out-of-character answer doesn't move the story, so memory stays as it is.
         const asked = base.messages[base.messages.length - 1];
         const pureOoc = !!asked?.ooc && parseBlocks(text).every((b) => b.kind === "ooc");
@@ -437,6 +518,11 @@ function StoryPage() {
               {chapterAt.has(idx + 1) && <ChapterCard {...chapterAt.get(idx + 1)!} onZoom={setZoom} />}
             </div>
           ))}
+          {note && !error && (
+            <div className="rounded-xl border border-border p-2 text-xs text-muted-foreground" onAnimationEnd={() => undefined}>
+              {note} <button className="underline" onClick={() => setNote("")}>OK</button>
+            </div>
+          )}
           {error && (
             <div className="rounded-xl border border-destructive p-3 text-sm text-destructive">
               {error} <button className="underline" onClick={regenerate}>Retry</button>

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { z } from "zod";
+import { friendlyError } from "@/lib/repair";
 
 const Body = z.object({
   instructions: z.string().max(80000),
@@ -30,7 +31,9 @@ export const Route = createFileRoute("/api/gm")({
                 for await (const d of stream) controller.enqueue(enc.encode(d));
               } catch (err) {
                 console.error(err);
-                controller.enqueue(enc.encode("\n\n*(The story was interrupted. Try regenerating.)*"));
+                // tells the page the reply was cut off, so it can continue it by itself
+                const st = (err as { status?: number }).status ?? 0;
+                controller.enqueue(enc.encode(`\u0000CUT:${st}`));
               }
               controller.close();
             },
@@ -39,14 +42,7 @@ export const Route = createFileRoute("/api/gm")({
         } catch (err) {
           console.error(err);
           const status = (err as { status?: number }).status ?? 500;
-          return new Response(
-            status === 429
-              ? "Gemini's free limit is reached for now. Wait a minute and retry."
-              : status >= 500
-                ? "Gemini is busy right now. Wait a moment and retry."
-                : "The Game Master couldn't respond.",
-            { status },
-          );
+          return new Response(friendlyError(status, (err as Error).message ?? ""), { status });
         }
       },
     },

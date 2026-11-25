@@ -183,6 +183,8 @@ export async function geminiStream(instructions: string, turns: ChatTurn[], json
   const dec = new TextDecoder();
   return (async function* () {
     let buf = "";
+    let got = false;
+    let blocked = "";
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -194,21 +196,38 @@ export async function geminiStream(instructions: string, turns: ChatTurn[], json
         if (!line.startsWith("data:")) continue;
         try {
           const ev = JSON.parse(line.slice(5)) as {
-            candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+            candidates?: { finishReason?: string; content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+            promptFeedback?: { blockReason?: string };
           };
+          const why = ev.promptFeedback?.blockReason || ev.candidates?.[0]?.finishReason || "";
+          if (/SAFETY|PROHIBITED|BLOCK|RECITATION/i.test(why)) blocked = why;
           for (const p of ev.candidates?.[0]?.content?.parts ?? []) {
-            if (p.text && !p.thought) yield p.text;
+            if (p.text && !p.thought) { got = true; yield p.text; }
           }
         } catch {
           /* ignore partial lines */
         }
       }
     }
+    if (!got && blocked) throw new GeminiError(451, `blocked: ${blocked}`);
   })();
 }
 
+/** One full answer; retries on its own when Gemini is busy, cut off, blocked or empty. */
 export async function geminiText(instructions: string, input: string, json = false) {
-  let text = "";
-  for await (const d of await geminiStream(instructions, [{ role: "user", text: input }], json)) text += d;
-  return text;
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    try {
+      let text = "";
+      for await (const d of await geminiStream(instructions, [{ role: "user", text: input }], json)) text += d;
+      if (!text.trim()) throw new GeminiError(204, "empty reply");
+      return text;
+    } catch (e) {
+      last = e;
+      const st = e instanceof GeminiError ? e.status : 0;
+      if (st === 400 || st === 401) break;
+      await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+    }
+  }
+  throw last;
 }
