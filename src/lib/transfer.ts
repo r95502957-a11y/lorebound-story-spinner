@@ -80,11 +80,30 @@ ${list("Off-screen", s.world?.offscreen ?? [])}
 </body></html>`;
 }
 
-export function downloadText(text: string, name: string, type: string) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+export function downloadBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
+/** On phones, opens the native share sheet so the story can be saved to Files; elsewhere downloads normally. */
+export async function deliverFile(blob: Blob, filename: string) {
+  const file = new File([blob], filename, { type: blob.type });
+  const touch = matchMedia("(pointer: coarse)").matches;
+  if (touch && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    } catch (e) {
+      if ((e as DOMException).name === "AbortError") return;
+    }
+  }
+  downloadBlob(blob, filename);
 }
 
 export function printPdf(s: Story) {

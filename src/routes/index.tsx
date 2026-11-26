@@ -4,7 +4,7 @@ import { Download, FileText, Plus, Trash2, Upload } from "lucide-react";
 import { useServerFn } from "@tanstack/react-start";
 import { putStory } from "@/lib/rp";
 import { analyzeImport } from "@/lib/rp.functions";
-import { downloadText, exportJson, parseExport, printPdf, safeName, storyFromAnalysis } from "@/lib/transfer";
+import { deliverFile, exportJson, parseExport, printPdf, safeName, storyFromAnalysis } from "@/lib/transfer";
 import { deleteStory, loadStories, type Story } from "@/lib/rp";
 import { sceneUrl } from "@/lib/visuals";
 import { Pic } from "@/components/visuals";
@@ -91,7 +91,7 @@ function Home() {
                   </div>
                 </Link>
                 <button aria-label="Export story file" className="px-2 text-muted-foreground hover:text-primary"
-                  onClick={() => downloadText(exportJson(s), `${safeName(s.title)}.json`, "application/json")}>
+                  onClick={() => void deliverFile(new Blob([exportJson(s)], { type: "application/json" }), `${safeName(s.title)}.json`)}>
                   <Download className="h-4 w-4" />
                 </button>
                 <button aria-label="Export story as PDF" className="px-2 text-muted-foreground hover:text-primary" onClick={() => printPdf(s)}>
