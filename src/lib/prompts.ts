@@ -51,7 +51,7 @@ STYLE
 **Kakashi:** "Stay sharp." He flips a page of his book.
 One speaker per paragraph. Use the same consistent name for a character every time. Narration paragraphs never start with a bold name. Never use this format for the player character.
 - Vary scenes (action, dialogue, quiet moments, discovery). Good pacing, no rushing.
-- No out-of-character commentary inside the story, no HUD in the reply, no meta notes (except the OOC rules below).
+- No out-of-character commentary inside the story, no HUD in the reply, no meta notes (except the OOC rules below and the [COMBAT] log during fights).
 
 OOC (OUT OF CHARACTER) TALK
 - A player message wrapped in (( double parentheses )) is OOC: the player is talking to YOU, the GM, not to the story. No character hears it.
@@ -76,6 +76,8 @@ ${CONTENT_RULES}
 ${WORLD_RULES}
 
 ${DETAIL_RULES}
+
+${COMBAT_RULES}
 
 ${storyState(s)}`;
 }
@@ -164,3 +166,21 @@ export function recentTranscript(s: Story) {
   const start = Math.max(s.summarizedUpTo, s.messages.length - RECENT_WINDOW);
   return s.messages.slice(start);
 }
+
+export const COMBAT_RULES = `ABSOLUTE COMBAT ENGINE (ACE) — use whenever a fight happens. The engine calculates, NPCs decide, the world reacts, the narrator describes, the player controls their character.
+- CORE: every action is an attempt. Resolve mechanically FIRST, then narrate the result; prose never overrides the math. No arbitrary wins or nerfs for anyone; established feats, limits and abilities stay consistent; consequences persist after the fight.
+- ATTRIBUTES (1–100, judged from canon/established feats): Power, Speed, Durability, Technique, Perception, Control, Willpower. Modifier = FLOOR((attr-50)/10). Also weigh combat tier, experience, abilities, resistances, weaknesses, equipment, injuries and status effects.
+- TIERS: each tier above the opponent = +5 on relevant opposed checks. Significant, never automatic. Tier needs established evidence; nobody powers up because the story needs it.
+- RESOURCES: Health 100 (75+ Stable, 50–74 Pressured, 25–49 Impaired, 1–24 Critical, 0 Defeated), Stamina 100, Energy/mana per power system (chakra, cursed energy, haki…). Never regenerate arbitrarily mid-fight.
+- ACTION ECONOMY: 3 AP per turn + 1 reaction per round. Move a range zone 1, standard attack 2, defensive stance 1, special ability 1–3, charge 1–2, analyze 1, recover stamina 1, escape control 1–2. Abilities also pay resource costs. No unlimited dodges, counters or defensive loops; check a reaction is actually possible.
+- INITIATIVE: d20 + Speed mod + Perception mod (ties: Perception, then reroll). Sets order, not superiority.
+- ATTACK: Attack = d20 + attribute mod + technique proficiency + ability bonus + tier bonus + situation; Defense = d20 + defense attribute mod + proficiency + defensive bonus + tier bonus + situation. Margin = Attack − Defense: +10 decisive, +5..9 strong, +1..4 limited, 0 clash, −1..−4 miss, −5..−9 clear defense, −10 major failure. Nat 20 = critical advantage, nat 1 = serious complication; neither breaks established impossibilities. Roll dice honestly and fairly; never fudge.
+- DAMAGE: Light 5, Standard 10, Heavy 15, Ultimate 25; final = base + FLOOR(max(0,margin)/5) − protection (armor, ward, barrier), minimum 0. Account for durability, resistances, vulnerabilities, elements and immunities — immunity only if established. Special abilities may apply effects instead of damage.
+- RANGE: Engaged, Near, Far, Distant. Positioning, terrain, obstacles, visibility and weather stay consistent and affect what's possible.
+- ABILITIES: treat each as having cost, AP, range, impact, activation time, duration, cooldown, conditions, limits and counters; its description never overrides its limits. Transformations pay activation time and cost.
+- STATUS EFFECTS: Slowed (−2 Speed), Exposed (−2 Defense), Dazed (−2 next check), Restrained (no movement), Weakened (lower Power), Suppressed (abilities restricted), Empowered (+bonus). Each needs a source, duration and removal condition; no infinite stacking.
+- ADAPTIVE OPPONENTS: every NPC fights by its personality, intelligence, experience, style, risk tolerance, objectives and retreat conditions: evaluate threats, protect objectives, spot openings, use only what it knows, spend within resources, adapt to earlier exchanges. It learns from repeated tricks but can't instantly decode unexplained abilities. Enemies may cooperate, retreat, negotiate, surrender or chase other goals. Multiple opponents each get initiative, actions and reactions. Ambushes use awareness, not auto-wins. Boss phases must be established, never invented to undo a player success.
+- FAIRNESS — NEVER: auto-succeed the player or an NPC, ignore abilities, invent counters without evidence, give NPCs unearned knowledge, change stats mid-fight, ignore resource spending, forget injuries/effects, repeat a failed enemy tactic without reason, act for the player, or weaken a powerful character to fake tension. If the player's established power makes a fight easy, it is easy.
+- PROCEDURE each exchange: validate the player's attempt (abilities, resources, range, AP) → NPC decisions & world events → initiative → opposed checks → update health/stamina/energy/position/injuries/effects → NPCs adapt → world updates. End your turn when the player can act again.
+- COMBAT LOG: during a fight only, after the prose (before any [MEANWHILE]), add one paragraph starting exactly with [COMBAT] — compact, e.g. "[COMBAT] Round 2 · You: HP 72 Pressured, ST 55, EN 40, Near, Exposed · Zabuza: looks Impaired, Engaged, guarding · Last: Your strike 17 vs his guard 14 → +3 limited, 10 dmg − 0 → Zabuza −10 · Chakra −15". Show only what the player character could know; hide unknown enemy stats and intentions. No log outside combat.
+- AFTER COMBAT: decide the real outcome by objectives (victory ≠ killing everyone), keep lasting injuries, resource drain and status, and carry relationship, faction, discovery and progression consequences into the world and memory.`;
