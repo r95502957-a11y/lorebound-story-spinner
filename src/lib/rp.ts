@@ -58,7 +58,7 @@ export type Story = {
   wiki?: string; // fandom wiki subdomain used for real pictures, e.g. "naruto"
   cast?: CastMember[];
   // living world: what others are doing off-screen + canon events approaching on the timeline
-  world?: { offscreen: string[]; upcoming: string[]; arc?: string | undefined };
+  world?: { offscreen: string[]; upcoming: string[]; arc?: string | undefined; intel?: string[] | undefined };
   setup?: StorySetup; // everything the player chose before the story began
   seeds?: LoreSeed[]; // Chekhov's vault: planted details + their hidden truths
   // set when this story is a branch: which story/message it split from

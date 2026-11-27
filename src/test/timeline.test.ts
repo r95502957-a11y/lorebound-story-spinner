@@ -65,3 +65,13 @@ describe("branches", () => {
     expect(b2.title).toBe("Ninja Way · Branch 2");
   });
 });
+
+describe("hidden intelligence", () => {
+  it("rewind restores the secret records from the kept reply", () => {
+    let s: Story = { ...story(), messages: [msg(0), msg(1)], world: { offscreen: [], upcoming: [], intel: ["[agenda] Danzo: recruit Ren"] } };
+    s = withSnap(s, "m1");
+    s = { ...s, messages: [...s.messages, msg(2), msg(3)], world: { offscreen: [], upcoming: [], intel: ["[agenda] Danzo: recruit Ren", "[suspects] Kakashi: Ren hides a power"] } };
+    s = withSnap(s, "m3");
+    expect(rewindTo(s, 2).world?.intel).toEqual(["[agenda] Danzo: recruit Ren"]);
+  });
+});

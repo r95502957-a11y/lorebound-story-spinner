@@ -86,7 +86,7 @@ type LedgerResult = {
   newCast?: Look[];
   castChanges?: Look[];
   scene?: { show?: boolean; description?: string; place?: string; photo?: string };
-  world?: { offscreen?: unknown[]; upcoming?: unknown[]; arc?: unknown };
+  world?: { offscreen?: unknown[]; upcoming?: unknown[]; arc?: unknown; intel?: unknown[] };
   seeds?: SeedResult;
 };
 
@@ -186,6 +186,7 @@ function StoryPage() {
         world: {
           offscreen: cleanList(r.world?.offscreen, cur.world?.offscreen ?? []),
           upcoming: cleanList(r.world?.upcoming, cur.world?.upcoming ?? []),
+          intel: cleanList(r.world?.intel, cur.world?.intel ?? []),
           arc: typeof r.world?.arc === "string" && r.world.arc.trim() ? r.world.arc.trim().slice(0, 300) : cur.world?.arc,
         },
         seeds: mergeSeeds(cur.seeds ?? [], r.seeds, { chapter: cur.chapters.length + 1, messages: s.messages.length, player: playerName(cur) }),
@@ -796,6 +797,7 @@ function WorldTab({ story }: { story: Story }) {
   const [spoilers, setSpoilers] = useState(false);
   const off = story.world?.offscreen ?? [];
   const up = story.world?.upcoming ?? [];
+  const intel = story.world?.intel ?? [];
   return (
     <div className="space-y-4 text-sm">
       <div>
@@ -822,6 +824,18 @@ function WorldTab({ story }: { story: Story }) {
           )
         ) : (
           <p className="text-muted-foreground">{up.length} upcoming event{up.length === 1 ? "" : "s"} hidden.</p>
+        )}
+      </div>
+      <div>
+        <div className="mb-2 text-xs font-semibold uppercase tracking-widest text-accent">Hidden intelligence</div>
+        {spoilers ? (
+          intel.length ? (
+            <ul className="space-y-2">{intel.map((x) => <li key={x} className="rounded-xl bg-secondary p-3">{x}</li>)}</ul>
+          ) : (
+            <p className="text-muted-foreground">No secret records yet.</p>
+          )
+        ) : (
+          <p className="text-muted-foreground">{intel.length} secret record{intel.length === 1 ? "" : "s"} hidden.</p>
         )}
       </div>
       <p className="text-xs italic text-muted-foreground">Your character only knows what they've seen or heard.</p>

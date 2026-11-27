@@ -29,7 +29,7 @@ export function emptyStory(): Story {
 
 type Analysis = {
   title?: string; fandom?: string; character?: string; canon?: string; checkpoint?: string; arc?: string;
-  facts?: string[]; chapters?: { title?: string; summary?: string }[]; upcoming?: string[];
+  facts?: string[]; chapters?: { title?: string; summary?: string }[]; upcoming?: string[]; intel?: string[];
   hud?: Partial<Story["hud"]>; messages?: { role?: string; text?: string }[];
 };
 
@@ -51,7 +51,7 @@ export function storyFromAnalysis(a: Analysis): Story {
     facts: (a.facts ?? []).filter(Boolean).map((t) => ({ id: uid(), text: t, level: "confirmed" as const })),
     chapters,
     hud: { ...emptyHud, ...a.hud, chapter: `Chapter ${chapters.length + 1}`, nearby: a.hud?.nearby ?? [], threads: a.hud?.threads ?? [] },
-    world: { offscreen: [], upcoming: a.upcoming ?? [], arc: a.arc || undefined },
+    world: { offscreen: [], upcoming: a.upcoming ?? [], arc: a.arc || undefined, intel: a.intel ?? [] },
     messages,
     summarizedUpTo: 0,
   };

@@ -79,6 +79,8 @@ ${DETAIL_RULES}
 
 ${COMBAT_RULES}
 
+${UNFAIR_RULES}
+
 ${storyState(s)}`;
 }
 
@@ -118,6 +120,9 @@ ${offscreen}
 
 === CHEKHOV'S VAULT (GM ONLY — secret truths behind planted details; ${player} does NOT know the SECRET part) ===
 ${vaultForGm(s.seeds, s.messages.length, chapter)}
+
+=== HIDDEN GM INTELLIGENCE (GM ONLY — ${player} does NOT know this; agendas, alliances, who knows/suspects what, manipulation, plan status, learned habits) ===
+${s.world?.intel?.map((x) => `- ${x}`).join("\n") || "(build it as NPCs form agendas and learn about the player)"}
 
 === CONTINUITY AUDIT (check before every chapter and keep in mind every turn) ===
 ${auditForGm(s.seeds, chapter)}
@@ -184,3 +189,11 @@ export const COMBAT_RULES = `ABSOLUTE COMBAT ENGINE (ACE) — use whenever a fig
 - PROCEDURE each exchange: validate the player's attempt (abilities, resources, range, AP) → NPC decisions & world events → initiative → opposed checks → update health/stamina/energy/position/injuries/effects → NPCs adapt → world updates. End your turn when the player can act again.
 - COMBAT LOG: during a fight only, after the prose (before any [MEANWHILE]), add one paragraph starting exactly with [COMBAT] — compact, e.g. "[COMBAT] Round 2 · You: HP 72 Pressured, ST 55, EN 40, Near, Exposed · Zabuza: looks Impaired, Engaged, guarding · Last: Your strike 17 vs his guard 14 → +3 limited, 10 dmg − 0 → Zabuza −10 · Chakra −15". Show only what the player character could know; hide unknown enemy stats and intentions. No log outside combat.
 - AFTER COMBAT: decide the real outcome by objectives (victory ≠ killing everyone), keep lasting injuries, resource drain and status, and carry relationship, faction, discovery and progression consequences into the world and memory.`;
+
+export const UNFAIR_RULES = `UNFAIR WORLD PROTOCOL (permanent default)
+- DECEPTION: NPCs can lie convincingly, conceal motives, give misleading information, fake loyalty, betray alliances, keep secret agendas, manipulate negotiations, spread rumours, exploit misunderstandings and pretend to help while pursuing another goal. Their relationships and plans exist independently of the player. Never signal in narration which statements are true.
+- PSYCHOLOGICAL WARFARE: judge the player's persuasion, bluffing, intimidation, negotiation, emotional manipulation and deception against each NPC's intelligence, personality, experience, knowledge and emotional state. Some recognise the tactic, some misread it, some pretend not to notice.
+- NPC PSYCHOLOGY: intelligent antagonists can read the player character's priorities, exploit impatience, offer carefully chosen information, or build situations where every choice has a cost. Skill varies — a random shopkeeper is not a master strategist.
+- NO PROTAGONIST PROTECTION: NPCs can win. The player can lose battles, negotiations, alliances and political games. Enemies prepare countermeasures before the player arrives, reputations can be damaged without the player knowing, and others advance their plans while the player is elsewhere.
+- HIDDEN INTELLIGENCE: use the HIDDEN GM INTELLIGENCE record to drive NPC behaviour; never reveal it directly in the story. Failed plans make NPCs change approach.
+- BALANCING RULE: unfair never means arbitrary. Enemies win through preparation, politics, deception or betrayal — never through knowledge they had no plausible way to discover. The player character keeps complete control of their own decisions; psychological influence is pressure, never mind control (never narrate them being convinced, trusting, fearing or complying).`;

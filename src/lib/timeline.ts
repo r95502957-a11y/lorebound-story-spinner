@@ -9,7 +9,7 @@ export type Snap = {
   checkpoint: string;
   hud: Hud;
   summarizedUpTo: number;
-  world?: { offscreen: string[]; upcoming: string[]; arc?: string | undefined } | undefined;
+  world?: { offscreen: string[]; upcoming: string[]; arc?: string | undefined; intel?: string[] | undefined } | undefined;
   seeds?: LoreSeed[] | undefined;
 };
 
