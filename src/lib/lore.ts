@@ -69,7 +69,7 @@ export function mergeSeeds(
       ...s,
       status: upgraded,
       lastChapter: upgraded !== s.status || hint ? at.chapter : s.lastChapter,
-      hints: hint && !s.hints.includes(hint) ? [...s.hints, hint].slice(-8) : s.hints,
+      hints: hint && !(s.hints ?? []).includes(hint) ? [...(s.hints ?? []), hint].slice(-8) : (s.hints ?? []),
       revealedChapter: upgraded === "revealed" && s.status !== "revealed" ? at.chapter : s.revealedChapter,
     };
   }
@@ -142,7 +142,7 @@ export function vaultForGm(seeds: LoreSeed[] | undefined, nowMessages: number, c
   const line = (s: LoreSeed) => {
     const pay = payoffOf(s);
     const when = chapter < pay ? `NOT before ch.${pay}` : "payoff allowed now";
-    return `- [${s.id} · ${s.status} · ${when} · planted ch.${s.plantedChapter}, ${Math.max(0, nowMessages - s.plantedAt)} messages ago${s.hints.length ? ` · ${s.hints.length} clue(s)` : ""}] SEEN: ${s.seen} | SECRET: ${s.truth}${s.origin ? ` | ITS OWN PAST: ${s.origin}` : ""}`;
+    return `- [${s.id} · ${s.status} · ${when} · planted ch.${s.plantedChapter}, ${Math.max(0, nowMessages - s.plantedAt)} messages ago${s.hints?.length ? ` · ${s.hints.length} clue(s)` : ""}] SEEN: ${s.seen} | SECRET: ${s.truth}${s.origin ? ` | ITS OWN PAST: ${s.origin}` : ""}`;
   };
   return [
     ...open.slice(0, limit).map(line),

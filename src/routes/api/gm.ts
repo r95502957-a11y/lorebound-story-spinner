@@ -3,10 +3,8 @@ import { z } from "zod";
 import { friendlyError } from "@/lib/repair";
 
 const Body = z.object({
-  instructions: z.string().max(80000),
-  messages: z
-    .array(z.object({ role: z.enum(["user", "gm"]), text: z.string().max(20000) }))
-    .max(80),
+  instructions: z.string().max(3_000_000),
+  messages: z.array(z.object({ role: z.enum(["user", "gm"]), text: z.string().max(400_000) })).max(2000),
 });
 
 export const Route = createFileRoute("/api/gm")({
@@ -14,12 +12,18 @@ export const Route = createFileRoute("/api/gm")({
     handlers: {
       POST: async ({ request }) => {
         const parsed = Body.safeParse(await request.json().catch(() => null));
-        if (!parsed.success) return new Response("Bad request", { status: 400 });
+        if (!parsed.success) return new Response("Your message couldn't be read by the server. Tap Retry; if it repeats, reload the page — your story is saved.", { status: 400 });
         const { geminiStream } = await import("@/lib/gemini.server");
         const { instructions, messages } = parsed.data;
-        const turns = messages
-          .filter((m) => m.text.trim())
-          .map((m) => ({ role: m.role === "user" ? ("user" as const) : ("model" as const), text: m.text }));
+        // Gemini rejects two turns in a row from the same side, so merge them.
+        const turns: { role: "user" | "model"; text: string }[] = [];
+        for (const m of messages.slice(-80)) {
+          if (!m.text.trim()) continue;
+          const role = m.role === "user" ? ("user" as const) : ("model" as const);
+          const prev = turns[turns.length - 1];
+          if (prev && prev.role === role) prev.text += "\n\n" + m.text;
+          else turns.push({ role, text: m.text });
+        }
         if (turns.length === 0 || turns[0]?.role !== "user")
           turns.unshift({ role: "user", text: "Begin the story with the opening scene." });
         try {
