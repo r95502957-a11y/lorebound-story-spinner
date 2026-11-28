@@ -1,5 +1,7 @@
 # Roadmap
 
+- [ ] Context-aware reply visuals: subject analysis, accurate retrieval, inline placement, intensity controls, reference reuse and graceful loading
+
 - [x] Pictures: speaker portraits + Cast list, story cover, chapter pictures, scene pictures (own uploads/links too)
 - [x] Real pictures first: actual character art + real places from the web; AI picture only when none exists
 - [x] Faster Game Master replies

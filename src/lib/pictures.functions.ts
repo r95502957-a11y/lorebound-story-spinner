@@ -8,9 +8,10 @@ const In = z.object({
     .array(
       z.object({
         key: z.string().max(100),
-        kind: z.enum(["character", "place", "cover"]),
+        kind: z.enum(["character", "place", "cover", "reference"]),
         name: z.string().max(200),
         photo: z.string().max(200).optional(),
+        variant: z.string().max(100).optional(),
       }),
     )
     .max(20),

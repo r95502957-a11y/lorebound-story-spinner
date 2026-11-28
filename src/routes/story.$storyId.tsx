@@ -21,6 +21,9 @@ import {
   type Block,
 } from "@/lib/visuals";
 import { Avatar, Pic, PictureControls, usePictureUrl, useTypewriter } from "@/components/visuals";
+import { ContextPicture, VisualPreferences } from "@/components/context-visuals";
+import { readCandidates, selectVisuals, visualBlockIndex, visualSettings, type ReplyVisual } from "@/lib/context-visuals";
+import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/story/$storyId")({
   head: () => ({
@@ -88,6 +91,7 @@ type LedgerResult = {
   scene?: { show?: boolean; description?: string; place?: string; photo?: string };
   world?: { offscreen?: unknown[]; upcoming?: unknown[]; arc?: unknown; intel?: unknown[] };
   seeds?: SeedResult;
+  visuals?: unknown;
 };
 
 function cleanList(v: unknown[] | undefined, fallback: string[]) {
@@ -149,6 +153,8 @@ function StoryPage() {
           cast: cast.map((c) => `${c.name}${c.isPlayer ? " (player character)" : ""}: ${c.look}`),
           needLooks,
           opening: s.messages.filter((m) => m.role === "gm").length === 1,
+          visualIntensity: visualSettings(s).intensity,
+          recentVisuals: s.messages.slice(-6).flatMap((m) => (m.visuals ?? []).map((v) => v.name)).slice(0, 20),
       };
       // self-repair: retry the memory step up to 3 times; if it still fails, the next reply's update covers it
       let r: LedgerResult | null = null;
@@ -201,25 +207,30 @@ function StoryPage() {
       for (const c of r.castChanges ?? []) {
         const m = c.name ? findCast(nextCast, c.name) : undefined;
         if (!m || !c.look?.trim() || c.look.trim() === m.look) continue;
+        const look = c.look.trim();
         nextCast = nextCast.map((x) =>
           x.id === m.id
             ? {
                 ...x,
                 pastLooks: [...(x.pastLooks ?? []), x.look],
-                look: c.look!.trim(),
+                look: look,
                 // official art stays; only AI portraits are redrawn for the new look
-                portrait: x.custom || x.source !== "ai" ? x.portrait : portraitUrl(next, x.name, c.look!.trim()),
+                portrait: x.custom || x.source !== "ai" ? x.portrait : portraitUrl(next, x.name, look),
               }
             : x,
         );
       }
       next.cast = nextCast;
 
-      if (r.scene?.show && r.scene.description && lastGm) {
-        const { description: desc, place = "", photo = "" } = r.scene;
-        next.messages = next.messages.map((m) =>
-          m.id === lastGm.id && !m.scene ? { ...m, scene: { image: "", caption: desc, place, photo } } : m,
-        );
+      if (lastGm) {
+        const candidates = readCandidates(r.visuals);
+        // Compatibility with a continuity response produced before the visual upgrade.
+        if (!candidates.length && r.scene?.show && r.scene.description) {
+          const first = parseBlocks(lastGm.text)[0];
+          if (first && "text" in first) candidates.push({ kind: "place", name: r.scene.place || r.scene.description.slice(0, 100), caption: r.scene.description, anchor: first.text.slice(0, 80), important: true });
+        }
+        const visuals = selectVisuals(next, lastGm, candidates);
+        next.messages = next.messages.map((m) => m.id === lastGm.id ? { ...m, visuals } : m);
       }
 
       if (r.chapterComplete && r.chapterSummary) {
@@ -333,8 +344,8 @@ function StoryPage() {
   // Real pictures: look up official art / real places for anything new; AI picture only as a fallback.
   const resolving = useRef(new Set<string>());
   useEffect(() => {
-    if (!story) return;
-    const todo = pendingPictures(story).filter((r) => !resolving.current.has(r.key));
+    if (!story || visualSettings(story).intensity === "off") return;
+    const todo = pendingPictures(story).filter((r) => !resolving.current.has(r.key)).slice(0, 20);
     if (!todo.length) {
       if (needsAiOnly(story)) commit(applyPictures(story, []));
       return;
@@ -450,13 +461,14 @@ function StoryPage() {
   const lastGmId = [...story.messages].reverse().find((m) => m.role === "gm")?.id;
   const player = story.cast?.find((c) => c.isPlayer);
   const cover = story.cover || undefined;
+  const imagesOn = visualSettings(story).intensity !== "off";
   const chapterAt = new Map(story.chapters.map((c, i) => [c.endsAt ?? -1, { c, i }]));
 
   return (
     <div className="bg-hero flex h-[100dvh] flex-col bg-background">
       <header className="flex items-center gap-3 border-b border-border bg-background/80 px-3 py-3 backdrop-blur">
         <Link to="/" aria-label="Back" className="p-1 text-muted-foreground"><ArrowLeft className="h-5 w-5" /></Link>
-        <Pic src={cover} alt="" className="h-10 w-10 shrink-0 rounded-lg" />
+        {imagesOn && <Pic src={cover} alt="" className="h-10 w-10 shrink-0 rounded-lg" />}
         <div className="min-w-0 flex-1">
           <div className="truncate font-display text-xl font-bold leading-tight">{story.title}</div>
           <div className="truncate text-xs text-muted-foreground">
@@ -472,13 +484,13 @@ function StoryPage() {
 
       <main ref={scroller} className="flex-1 overflow-y-auto px-4 py-4">
         <div ref={inner} className="mx-auto max-w-2xl space-y-5">
-          <button onClick={() => cover && setZoom(cover)} className="block w-full overflow-hidden rounded-2xl border border-border text-left">
+          {imagesOn && <button onClick={() => cover && setZoom(cover)} className="block w-full overflow-hidden rounded-2xl border border-border text-left">
             <Pic src={cover} alt={story.title} className="aspect-video w-full" />
             <div className="bg-card px-4 py-3">
               <div className="text-xs uppercase tracking-widest text-accent">{story.fandom}</div>
               <div className="font-display text-2xl font-bold">{story.title}</div>
             </div>
-          </button>
+          </button>}
 
           {story.messages.map((m, idx) => (
             <div key={m.id} className="space-y-5">
@@ -495,12 +507,12 @@ function StoryPage() {
                       {m.text}
                     </button>
                   )}
-                  {player && <Avatar src={player.portrait} name={player.name} size="sm" />}
+                  {imagesOn && visualSettings(story).intensity !== "minimal" && player && <Avatar src={player.portrait} name={player.name} size="sm" />}
                 </div>
               ) : (
                 <div onClick={() => setActiveMsg(activeMsg === m.id ? null : m.id)}>
-                  {m.scene && (
-                    <figure className="mb-4 overflow-hidden rounded-2xl border border-border" onClick={(e) => { e.stopPropagation(); setZoom(m.scene!.image); }}>
+                  {imagesOn && m.scene && (
+                    <figure className="mb-4 overflow-hidden rounded-2xl border border-border" onClick={(e) => { e.stopPropagation(); if (m.scene?.image) setZoom(m.scene.image); }}>
                       <Pic src={m.scene.image} alt={m.scene.caption} className="aspect-video w-full" />
                       <figcaption className="bg-card px-3 py-2 text-xs text-muted-foreground">
                         <span className="font-semibold uppercase tracking-widest text-accent">Scene · </span>{m.scene.caption}
@@ -518,7 +530,7 @@ function StoryPage() {
                   )}
                 </div>
               )}
-              {chapterAt.has(idx + 1) && <ChapterCard {...chapterAt.get(idx + 1)!} onZoom={setZoom} />}
+              {chapterAt.has(idx + 1) && <ChapterCard {...chapterAt.get(idx + 1)!} onZoom={setZoom} imagesOn={imagesOn} />}
             </div>
           ))}
           {note && !error && (
@@ -588,17 +600,20 @@ function ZoomImg({ src }: { src: string }) {
 function GmText({ msg, story, typing, onZoom, onAnswer }: { msg: Msg; story: Story; typing: boolean; onZoom: (u: string) => void; onAnswer: () => void }) {
   const text = useTypewriter(msg.text, typing);
   if (!msg.text) return <span className="animate-pulse font-display text-[1.2rem] text-muted-foreground">The world stirs…</span>;
-  return <Blocks blocks={parseBlocks(text)} story={story} onZoom={onZoom} onAnswer={typing ? undefined : onAnswer} />;
+  return <Blocks blocks={parseBlocks(text)} story={story} onZoom={onZoom} onAnswer={typing ? undefined : onAnswer} visuals={msg.visuals ?? []} fullText={text} />;
 }
 
-function Blocks({ blocks, story, onZoom, onAnswer }: { blocks: Block[]; story: Story; onZoom: (u: string) => void; onAnswer?: (() => void) | undefined }) {
+function Blocks({ blocks, story, onZoom, onAnswer, visuals = [], fullText = "" }: { blocks: Block[]; story: Story; onZoom: (u: string) => void; onAnswer?: (() => void) | undefined; visuals?: ReplyVisual[]; fullText?: string }) {
+  const mode = visualSettings(story).intensity;
+  const seenSpeakers = new Set<string>();
+  const attached = (i: number) => mode === "off" ? null : visuals.filter((v) => visualBlockIndex(fullText, v.anchor) === i).map((v) => <ContextPicture key={v.key} visual={v} onZoom={onZoom} />);
   return (
     <div className="space-y-4">
       {blocks.map((b, i) =>
         b.kind === "narration" ? (
-          <p key={i} className="whitespace-pre-wrap font-display text-[1.2rem] leading-relaxed">{renderText(b.text)}</p>
+          <div key={i}><p className="whitespace-pre-wrap font-display text-[1.2rem] leading-relaxed">{renderText(b.text)}</p>{attached(i)}</div>
         ) : b.kind === "speech" ? (
-          <SpeechBlock key={i} speaker={b.speaker} text={b.text} member={findCast(story.cast, b.speaker)} onZoom={onZoom} />
+          <div key={i}><SpeechBlock speaker={b.speaker} text={b.text} member={findCast(story.cast, b.speaker)} onZoom={onZoom} showPortrait={mode !== "off" && mode !== "minimal" && !seenSpeakers.has(b.speaker) && !!seenSpeakers.add(b.speaker)} />{attached(i)}</div>
         ) : b.kind === "ooc" ? (
           <section key={i} className="rounded-2xl border border-dashed border-accent/70 bg-secondary/60 p-3 text-sm">
             <div className="mb-1 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-accent">
@@ -617,7 +632,7 @@ function Blocks({ blocks, story, onZoom, onAnswer }: { blocks: Block[]; story: S
               <Globe2 className="h-3.5 w-3.5" /> Meanwhile{b.place ? ` · ${b.place}` : ""}
             </div>
             {b.blocks.length ? (
-              <Blocks blocks={b.blocks} story={story} onZoom={onZoom} />
+              <Blocks blocks={b.blocks} story={story} onZoom={onZoom} visuals={visuals.filter((v) => b.blocks.some((block) => "text" in block && block.text.includes(v.anchor)))} fullText={b.blocks.map((block) => "text" in block ? block.text : "").join("\n\n")} />
             ) : (
               <span className="animate-pulse text-sm text-muted-foreground">Elsewhere…</span>
             )}
@@ -629,12 +644,12 @@ function Blocks({ blocks, story, onZoom, onAnswer }: { blocks: Block[]; story: S
   );
 }
 
-function SpeechBlock({ speaker, text, member, onZoom }: { speaker: string; text: string; member?: CastMember | undefined; onZoom: (u: string) => void }) {
+function SpeechBlock({ speaker, text, member, onZoom, showPortrait }: { speaker: string; text: string; member?: CastMember | undefined; onZoom: (u: string) => void; showPortrait: boolean }) {
   return (
     <div className="flex gap-3 rounded-2xl border border-border bg-card/60 p-3">
-      <button type="button" onClick={(e) => { e.stopPropagation(); if (member?.portrait) onZoom(member.portrait); }} className="shrink-0 self-start">
+      {showPortrait && <Button variant="ghost" aria-label={`Expand ${member?.name ?? speaker} portrait`} type="button" onClick={(e) => { e.stopPropagation(); if (member?.portrait) onZoom(member.portrait); }} className="h-auto shrink-0 self-start p-0">
         <Avatar src={member?.portrait} name={member?.name ?? speaker} />
-      </button>
+      </Button>}
       <div className="min-w-0 flex-1">
         <div className="text-xs font-bold uppercase tracking-widest text-primary">{member?.name ?? speaker}</div>
         <p className="whitespace-pre-wrap font-display text-[1.15rem] leading-relaxed">{renderText(text)}</p>
@@ -643,10 +658,10 @@ function SpeechBlock({ speaker, text, member, onZoom }: { speaker: string; text:
   );
 }
 
-function ChapterCard({ c, i, onZoom }: { c: Story["chapters"][number]; i: number; onZoom: (u: string) => void }) {
+function ChapterCard({ c, i, onZoom, imagesOn }: { c: Story["chapters"][number]; i: number; onZoom: (u: string) => void; imagesOn: boolean }) {
   return (
     <div className="overflow-hidden rounded-2xl border border-accent/50 bg-card">
-      {c.image && (
+      {imagesOn && c.image && (
         <button className="block w-full" onClick={() => onZoom(c.image!)}>
           <Pic src={c.image} alt={c.title} className="aspect-video w-full" />
         </button>
@@ -675,7 +690,7 @@ function MsgActions({ onEdit, onDelete, onRewind, onBranch }: { onEdit: () => vo
 }
 
 function StoryPanel({ story, onClose, onChange, onZoom }: { story: Story; onClose: () => void; onChange: (s: Story) => void; onZoom: (u: string) => void }) {
-  const [tab, setTab] = useState<"status" | "cast" | "world" | "lore" | "memory" | "chapters" | "canon">("status");
+  const [tab, setTab] = useState<"status" | "cast" | "world" | "lore" | "memory" | "chapters" | "canon" | "visuals">("status");
   const h = story.hud;
   const cast = story.cast ?? [];
   const setMember = (id: string, patch: Partial<CastMember>) =>
@@ -689,7 +704,7 @@ function StoryPanel({ story, onClose, onChange, onZoom }: { story: Story; onClos
           <button onClick={onClose} aria-label="Close"><X className="h-5 w-5" /></button>
         </div>
         <div className="mb-4 flex gap-2 overflow-x-auto">
-          {(["status", "cast", "world", "lore", "memory", "chapters", "canon"] as const).map((t) => (
+          {(["status", "cast", "world", "lore", "memory", "chapters", "canon", "visuals"] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={`rounded-full px-4 py-1.5 text-sm capitalize ${tab === t ? "bg-primary text-primary-foreground" : "bg-secondary"}`}>{t}</button>
           ))}
         </div>
@@ -785,6 +800,7 @@ function StoryPanel({ story, onClose, onChange, onZoom }: { story: Story; onClos
             <div className="rounded-xl border border-border p-3"><div className="text-xs text-muted-foreground">Current checkpoint (in progress)</div><p>{story.checkpoint || "—"}</p></div>
           </div>
         )}
+        {tab === "visuals" && <VisualPreferences story={story} onChange={onChange} />}
         {tab === "world" && <WorldTab story={story} />}
         {tab === "lore" && <LoreTab story={story} />}
         {tab === "canon" && <p className="whitespace-pre-wrap text-sm text-muted-foreground">{story.canon}</p>}

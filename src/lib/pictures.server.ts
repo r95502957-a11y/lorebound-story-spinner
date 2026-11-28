@@ -54,7 +54,7 @@ export function isPlaceMatch(place: string, title: string) {
 async function wikiPicture(hosts: string[], q: string, match: (title: string) => boolean, size: number) {
   for (const h of hosts) {
     const pages = await wikiSearch(h, q, size);
-    const hit = pages.find((p) => p.thumbnail?.source && match(p.title));
+    const hit = pages.find((p) => p.thumbnail?.source?.startsWith("https://") && p.thumbnail.width >= 200 && match(p.title));
     if (hit?.thumbnail) return hit.thumbnail.source;
   }
   return null;
@@ -63,24 +63,52 @@ async function wikiPicture(hosts: string[], q: string, match: (title: string) =>
 async function photo(q: string) {
   const ov = (await getJson(
     `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=5&mature=false&aspect_ratio=wide`,
-  )) as { results?: { url?: string }[] } | null;
-  const u = ov?.results?.find((r) => r.url?.startsWith("https://"))?.url;
+  )) as { results?: { url?: string; title?: string; width?: number }[] } | null;
+  const u = ov?.results?.find((r) => r.url?.startsWith("https://") && (r.width ?? 0) >= 400 && isSubjectMatch(q, r.title ?? ""))?.url;
   if (u) return u;
   const cm = (await getJson(
     `https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q + " filetype:bitmap")}&gsrlimit=5&prop=imageinfo&iiprop=url&iiurlwidth=1024&format=json&origin=*`,
-  )) as { query?: { pages?: Record<string, { imageinfo?: { thumburl?: string }[] }> } } | null;
-  return Object.values(cm?.query?.pages ?? {}).find((p) => p.imageinfo?.[0]?.thumburl)?.imageinfo?.[0]?.thumburl ?? null;
+  )) as { query?: { pages?: Record<string, { title?: string; imageinfo?: { thumburl?: string }[] }> } } | null;
+  return Object.values(cm?.query?.pages ?? {}).find((p) => p.imageinfo?.[0]?.thumburl?.startsWith("https://") && isSubjectMatch(q, p.title ?? ""))?.imageinfo?.[0]?.thumburl ?? null;
+}
+
+/** Require every meaningful subject/form token, not a single overlapping keyword. */
+export function isSubjectMatch(subject: string, title: string) {
+  if (title.includes("/")) return false;
+  const ignored = new Set(["the", "of", "and", "in", "at", "file"]);
+  const want = tokens(subject).filter((w) => !ignored.has(w));
+  const have = new Set(tokens(title));
+  return want.length > 0 && want.every((w) => have.has(w));
+}
+
+async function encyclopediaPicture(q: string) {
+  const j = (await getJson(`https://en.wikipedia.org/w/api.php?action=query&generator=search&gsrsearch=${encodeURIComponent(q)}&gsrlimit=5&prop=pageimages&piprop=thumbnail&pithumbsize=800&format=json`)) as { query?: { pages?: Record<string, WikiPage> } } | null;
+  const hit = Object.values(j?.query?.pages ?? {}).find((p) => p.thumbnail?.source?.startsWith("https://") && p.thumbnail.width >= 200 && isSubjectMatch(q, p.title));
+  return hit?.thumbnail?.source ?? null;
 }
 
 export type PicRequest = {
   key: string;
-  kind: "character" | "place" | "cover";
+  kind: "character" | "place" | "cover" | "reference";
   name: string; // character name, canon place name, or story title
   photo?: string; // real-world scenery search words, for places
+  variant?: string;
 };
 
-export async function findRealPicture(fandom: string, wiki: string | undefined, r: PicRequest) {
+async function retrievePicture(fandom: string, wiki: string | undefined, r: PicRequest) {
   const hosts = wikiCandidates(fandom, wiki);
+  const subject = [r.name, r.variant].filter(Boolean).join(" ");
+  if (r.kind === "reference" || (r.kind === "place" && r.variant)) {
+    const u = await wikiPicture(hosts, subject, (t) => isSubjectMatch(subject, t), 1000);
+    if (u) return { url: u, source: "wiki" as const };
+    // Generic concepts may use encyclopedia photos; fandom-specific references may not
+    // fall back to an unrelated real-world subject with the same name.
+    if (/^(original(?: world)?|real world|history|science)?$/i.test(fandom.trim())) {
+      const pic = await encyclopediaPicture(subject);
+      if (pic) return { url: pic, source: "photo" as const };
+    }
+    return null;
+  }
   if (r.kind === "character") {
     const u = r.name ? await wikiPicture(hosts, r.name, (t) => isCharacterMatch(r.name, t), 500) : null;
     return u ? { url: u, source: "wiki" as const } : null;
@@ -98,4 +126,19 @@ export async function findRealPicture(fandom: string, wiki: string | undefined, 
     if (u) return { url: u, source: "photo" as const };
   }
   return null;
+}
+
+type Hit = { url: string; source: "wiki" | "photo" } | null;
+const cache = new Map<string, { until: number; result: Promise<Hit> }>();
+
+/** Public image-search cache, including short negative caching and concurrent request deduplication. */
+export function findRealPicture(fandom: string, wiki: string | undefined, r: PicRequest): Promise<Hit> {
+  const key = JSON.stringify([fandom.toLowerCase(), wiki, r.kind, r.name.toLowerCase(), r.variant, r.photo]);
+  const old = cache.get(key);
+  if (old && old.until > Date.now()) return old.result;
+  if (cache.size >= 300) cache.delete(cache.keys().next().value ?? "");
+  const entry = { until: Date.now() + 60_000, result: retrievePicture(fandom, wiki, r).catch(() => null) };
+  cache.set(key, entry);
+  void entry.result.then((hit) => { entry.until = Date.now() + (hit ? 3_600_000 : 60_000); });
+  return entry.result;
 }

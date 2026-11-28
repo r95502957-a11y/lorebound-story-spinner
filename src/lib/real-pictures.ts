@@ -1,9 +1,10 @@
 // Browser-safe: decides which pictures still need a real-picture lookup and applies the results.
 // Order of preference: official wiki art / canon place → real photo → AI picture (last resort).
 import type { Story } from "./rp";
-import { portraitUrl, sceneUrl } from "./visuals";
+import { findCast, portraitUrl, sceneUrl } from "./visuals";
+import { visualSettings } from "./context-visuals";
 
-export type PicReq = { key: string; kind: "character" | "place" | "cover"; name: string; photo?: string };
+export type PicReq = { key: string; kind: "character" | "place" | "cover" | "reference"; name: string; photo?: string; variant?: string };
 export type PicRes = { key: string; url: string | null; source: "wiki" | "photo" | null };
 
 export function pendingPictures(s: Story): PicReq[] {
@@ -14,6 +15,12 @@ export function pendingPictures(s: Story): PicReq[] {
     out.push({ key: `cast:${c.id}`, kind: "character", name: c.name });
   }
   for (const m of s.messages) {
+    for (const v of m.visuals ?? []) {
+      if (v.status !== "pending" || v.image) continue;
+      const member = v.kind === "character" ? findCast(s.cast, v.name) : undefined;
+      if (member) continue; // cast lookup owns the portrait, never run a second identity search
+      out.push({ key: `visual:${m.id}:${v.key}`, kind: v.kind, name: v.name, ...(v.variant ? { variant: v.variant } : {}) });
+    }
     const sc = m.scene;
     if (!sc || sc.source) continue;
     out.push({ key: `scene:${m.id}`, kind: "place", name: sc.place ?? "", photo: sc.photo || sc.caption.split(/[,.;]/)[0]?.slice(0, 60) || "" });
@@ -44,10 +51,25 @@ export function applyPictures(s: Story, results: PicRes[]): Story {
       : { ...c, portrait: portraitUrl(s, c.name, c.look), source: "ai" as const };
   });
   next.messages = s.messages.map((m) => {
+    const visuals = (m.visuals ?? []).map((v) => {
+      const member = v.kind === "character" ? findCast(next.cast, v.name) : undefined;
+      if (member?.portrait) return { ...v, image: member.portrait, status: "ready" as const, ...(member.source ? { source: member.source } : {}) };
+      const hit = byKey.get(`visual:${m.id}:${v.key}`);
+      if (!hit) return v;
+      if (hit.url) return { ...v, image: hit.url, source: hit.source ?? "wiki" as const, status: "ready" as const };
+      // Generate only when explicitly enabled; never invent an established character's design.
+      const settings = visualSettings(s);
+      if (settings.generation && v.kind !== "character") {
+        const looks = (s.cast ?? []).map((c) => `${c.name}: ${c.look}`).join("; ");
+        return { ...v, image: sceneUrl(s, `${v.caption}. ${v.name} ${v.variant ?? ""}. Established appearances if present: ${looks}`), source: "ai" as const, status: "ready" as const };
+      }
+      return { ...v, status: "unavailable" as const };
+    });
+    const withVisuals = m.visuals ? { ...m, visuals } : m;
     const r = byKey.get(`scene:${m.id}`);
-    if (!r || !m.scene) return m;
+    if (!r || !m.scene) return withVisuals;
     return {
-      ...m,
+      ...withVisuals,
       scene: r.url
         ? { ...m.scene, image: r.url, source: r.source ?? ("photo" as const) }
         : { ...m.scene, image: sceneUrl(s, m.scene.caption), source: "ai" as const },

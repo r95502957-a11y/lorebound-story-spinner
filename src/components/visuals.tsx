@@ -21,14 +21,26 @@ export function Pic({
   const [state, setState] = useState<PicState>({ status: "waiting", ahead: 0 });
   const [broken, setBroken] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const container = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) { setVisible(true); observer.disconnect(); }
+    }, { rootMargin: "200px" });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [src]);
   useEffect(() => {
     setBroken(false);
     setZoom(1);
-    if (!src) return;
+    if (!src || !visible) return;
     const update = () => setState(pictureState(src));
     update();
     return watchPicture(src, update);
-  }, [src]);
+  }, [src, visible]);
+  if (src && !visible) return <span ref={container} className="contents"><span className={`${className} block animate-pulse bg-secondary`} /></span>;
   if (!src || broken || state.status === "failed") return <>{fallback ?? <div className={`${className} bg-secondary`} />}</>;
   if (state.status === "waiting")
     return (
@@ -44,6 +56,8 @@ export function Pic({
     <img
       src={state.url}
       alt={alt}
+      loading="lazy"
+      decoding="async"
       onError={() => setBroken(true)}
       onLoad={face ? (e) => setZoom(faceZoom(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)) : undefined}
       style={face ? { objectPosition: "50% 0%", transform: zoom > 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 3%" } : undefined}

@@ -2,6 +2,7 @@
 import type { LoreSeed } from "./lore";
 import type { Snap } from "./timeline";
 import { repairStories } from "./repair";
+import type { ReplyVisual, VisualSettings } from "./context-visuals";
 export type Msg = {
   id: string;
   role: "user" | "gm";
@@ -10,6 +11,7 @@ export type Msg = {
   // wide scene picture shown above this GM reply; place/photo drive the real-picture lookup
   scene?: { image: string; caption: string; source?: PicSource; place?: string; photo?: string };
   after?: Snap; // story memory right after this reply was absorbed — lets you rewind/branch here
+  visuals?: ReplyVisual[];
 };
 
 export type PicSource = "wiki" | "photo" | "ai" | "upload";
@@ -57,6 +59,7 @@ export type Story = {
   coverSource?: PicSource;
   wiki?: string; // fandom wiki subdomain used for real pictures, e.g. "naruto"
   cast?: CastMember[];
+  visualSettings?: VisualSettings;
   // living world: what others are doing off-screen + canon events approaching on the timeline
   world?: { offscreen: string[]; upcoming: string[]; arc?: string | undefined; intel?: string[] | undefined };
   setup?: StorySetup; // everything the player chose before the story began
