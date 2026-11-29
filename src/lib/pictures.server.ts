@@ -98,7 +98,7 @@ export type PicRequest = {
 async function retrievePicture(fandom: string, wiki: string | undefined, r: PicRequest) {
   const hosts = wikiCandidates(fandom, wiki);
   const subject = [r.name, r.variant].filter(Boolean).join(" ");
-  if (r.kind === "reference" || (r.kind === "place" && r.variant)) {
+  if (r.kind === "reference") {
     const u = await wikiPicture(hosts, subject, (t) => isSubjectMatch(subject, t), 1000);
     if (u) return { url: u, source: "wiki" as const };
     // Generic concepts may use encyclopedia photos; fandom-specific references may not
@@ -118,7 +118,7 @@ async function retrievePicture(fandom: string, wiki: string | undefined, r: PicR
     return u ? { url: u, source: "wiki" as const } : null;
   }
   if (r.name) {
-    const u = await wikiPicture(hosts, r.name, (t) => isPlaceMatch(r.name, t), 1000);
+    const u = await wikiPicture(hosts, r.name, (t) => isSubjectMatch(r.name, t), 1000);
     if (u) return { url: u, source: "wiki" as const };
   }
   if (r.photo) {

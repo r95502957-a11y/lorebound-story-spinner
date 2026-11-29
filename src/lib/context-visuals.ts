@@ -1,6 +1,6 @@
 // Browser-safe visual policy. References belong to replies, not the ordinary fact ledger.
 import type { Msg, Story } from "./rp";
-import { findCast, normName, parseBlocks } from "./visuals";
+import { findCast, normName, parseBlocks, speakersIn } from "./visuals";
 
 export const VISUAL_MODES = ["off", "minimal", "balanced", "immersive"] as const;
 export type VisualIntensity = (typeof VISUAL_MODES)[number];
@@ -28,6 +28,23 @@ export function visualSettings(s: Pick<Story, "visualSettings">): VisualSettings
 export const visualLimit = (mode: VisualIntensity) => ({ off: 0, minimal: 1, balanced: 2, immersive: 4 })[mode];
 export const visualKey = (v: VisualCandidate) => `${v.kind}:${normName(v.name)}:${normName(v.variant ?? "")}`;
 
+export function visibleVisuals(s: Story, visuals: ReplyVisual[]): ReplyVisual[] {
+  const mode = visualSettings(s).intensity;
+  return visuals.filter((v) => mode !== "minimal" || v.important).slice(0, visualLimit(mode));
+}
+
+export function repairVisuals(raw: unknown): ReplyVisual[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((value): ReplyVisual[] => {
+    const candidate = readCandidates([value])[0];
+    if (!candidate || !value || typeof value !== "object") return [];
+    const v = value as Record<string, unknown>;
+    const image = typeof v["image"] === "string" && /^(https:\/\/|data:image\/)/.test(v["image"]) ? v["image"] : "";
+    const source = ["wiki", "photo", "ai", "upload"].find((src) => src === v["source"]) as ReplyVisual["source"];
+    return [{ ...candidate, key: visualKey(candidate), image, status: image ? "ready" : v["status"] === "unavailable" ? "unavailable" : "pending", ...(source ? { source } : {}) }];
+  }).slice(0, 4);
+}
+
 export function readCandidates(raw: unknown): VisualCandidate[] {
   if (!Array.isArray(raw)) return [];
   return raw.slice(0, 8).flatMap((value): VisualCandidate[] => {
@@ -54,6 +71,7 @@ export function selectVisuals(story: Story, msg: Msg, candidates: VisualCandidat
     if (!msg.text.includes(v.anchor) || seen.has(key) || recent.has(key) || (settings.intensity === "minimal" && !v.important)) continue;
     seen.add(key);
     const member = v.kind === "character" ? findCast(story.cast, v.name) : undefined;
+    if (settings.intensity !== "minimal" && member && speakersIn(msg.text).some((speaker) => findCast(story.cast, speaker)?.id === member.id)) continue;
     // A character reference must reuse its identity; never fetch another design for an established player.
     if (member && v.variant && !member.custom) continue;
     const prior = reused.get(key);

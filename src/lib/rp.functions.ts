@@ -66,6 +66,7 @@ const UpdateIn = z.object({
   opening: z.boolean().default(false),
   visualIntensity: z.enum(["off", "minimal", "balanced", "immersive"]).default("balanced"),
   recentVisuals: z.array(z.string().max(250)).max(20).default([]),
+  visualOnly: z.boolean().default(false),
 });
 
 export const updateLedger = createServerFn({ method: "POST" })
@@ -109,7 +110,8 @@ PERFORMANCE & DISCOVERY CONTINUITY
 - Use newFacts for important established injuries/fatigue (who, severity, affected performance, recovery), equipment (owner, meaningful properties/limits, damage/ammunition/loss/repair), and earned skill progress or demonstrated failures/counters. Combine related changes into concise facts within the existing max 6; never invent numerical stats or advancement not shown in the exchange. hud.condition reflects the player's current injuries and fatigue, not an automatic reset.
 - Remove a condition or equipment/skill fact ONLY when an explicit event makes it outdated; include its updated replacement when still relevant. Omission from the latest scene is not recovery, repair or forgetting. Preserve enduring properties and mastery limits.
 - Each new mystery needs a fixed underlying answer and independent origin, including secret identities/hidden histories when relevant; respect canon and existing vault truths. Record genuinely new clues in seeds.updates.hint, across chapters; do not rewrite a secret to match speculation. False leads have a coherent mundane explanation or an established mistaken/lying source, not random deception.
-- A discovery is confirmed only if actually demonstrated/revealed, not guessed. Record the discovered truth and who learned it in newFacts ONLY after revelation; carry causal changes to relationships, access, conflicts and faction plans into checkpoint, chapterSummary and world.offscreen/upcoming as applicable. Do not expose unrevealed secrets in player-facing facts/HUD, or grant absent NPCs unexplained knowledge. Preserve unaffected canon events.`,
+- A discovery is confirmed only if actually demonstrated/revealed, not guessed. Record the discovered truth and who learned it in newFacts ONLY after revelation; carry causal changes to relationships, access, conflicts and faction plans into checkpoint, chapterSummary and world.offscreen/upcoming as applicable. Do not expose unrevealed secrets in player-facing facts/HUD, or grant absent NPCs unexplained knowledge. Preserve unaffected canon events.
+${data.visualOnly ? "OVERRIDE: This is a pure out-of-character explanation. Output ONLY {\"visuals\": [...]} using the visual analysis rules above. Do NOT update facts, HUD, chapters, cast, world or lore; the story has not moved." : ""}`,
         true,
       );
       return { result: JSON.stringify(parseLooseJson(text)), error: null };

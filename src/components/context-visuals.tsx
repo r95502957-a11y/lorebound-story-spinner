@@ -35,7 +35,7 @@ export function ContextPicture({ visual, onZoom }: { visual: ReplyVisual; onZoom
     <figure className="my-4 w-full max-w-lg overflow-hidden rounded-lg border border-border">
       {visual.status === "unavailable" ? fallback : visual.image ? (
         <Button variant="ghost" className="relative block h-auto w-full overflow-hidden rounded-none p-0" aria-label={`Expand ${visual.name}`} onClick={(e) => { e.stopPropagation(); onZoom(visual.image); }}>
-          <Pic src={visual.image} alt={visual.caption || visual.name} className="aspect-video max-h-72 w-full" fallback={fallback} />
+          <Pic src={visual.image} alt={visual.caption || visual.name} className="aspect-video max-h-72 w-full" fallback={fallback} fit="contain" />
           <Maximize2 className="absolute right-2 top-2 rounded bg-background/80 p-0.5 text-foreground" />
         </Button>
       ) : <div className="flex aspect-video w-full animate-pulse items-center justify-center bg-secondary text-xs text-muted-foreground">Finding picture…</div>}

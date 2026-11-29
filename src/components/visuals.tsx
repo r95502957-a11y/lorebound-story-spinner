@@ -10,6 +10,7 @@ export function Pic({
   className,
   fallback,
   face,
+  fit = "cover",
 }: {
   src?: string | undefined;
   alt: string;
@@ -17,6 +18,7 @@ export function Pic({
   fallback?: React.ReactNode;
   /** Character picture: tall (full-body) art is zoomed onto the face instead of showing the torso. */
   face?: boolean;
+  fit?: "cover" | "contain";
 }) {
   const [state, setState] = useState<PicState>({ status: "waiting", ahead: 0 });
   const [broken, setBroken] = useState(false);
@@ -40,16 +42,14 @@ export function Pic({
     update();
     return watchPicture(src, update);
   }, [src, visible]);
-  if (src && !visible) return <span ref={container} className="contents"><span className={`${className} block animate-pulse bg-secondary`} /></span>;
+  if (src && !visible) return <span ref={container} className={`${className} block animate-pulse bg-secondary`} />;
   if (!src || broken || state.status === "failed") return <>{fallback ?? <div className={`${className} bg-secondary`} />}</>;
   if (state.status === "waiting")
     return (
       <>
-        {fallback ?? (
-          <div className={`${className} flex animate-pulse items-center justify-center bg-secondary text-xs text-muted-foreground`}>
-            {state.ahead ? `Painting soon · ${state.ahead} ahead` : "Painting…"}
-          </div>
-        )}
+        <div className={`${className} flex animate-pulse items-center justify-center bg-secondary text-xs text-muted-foreground`}>
+          {state.ahead ? `Painting soon · ${state.ahead} ahead` : "Loading picture…"}
+        </div>
       </>
     );
   return (
@@ -61,7 +61,7 @@ export function Pic({
       onError={() => setBroken(true)}
       onLoad={face ? (e) => setZoom(faceZoom(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)) : undefined}
       style={face ? { objectPosition: "50% 0%", transform: zoom > 1 ? `scale(${zoom})` : undefined, transformOrigin: "50% 3%" } : undefined}
-      className={`${className} bg-secondary object-cover`}
+      className={`${className} bg-secondary ${fit === "contain" ? "object-contain" : "object-cover"}`}
     />
   );
 }

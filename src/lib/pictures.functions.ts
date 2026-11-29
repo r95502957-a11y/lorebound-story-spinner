@@ -7,7 +7,7 @@ const In = z.object({
   items: z
     .array(
       z.object({
-        key: z.string().max(100),
+        key: z.string().max(600),
         kind: z.enum(["character", "place", "cover", "reference"]),
         name: z.string().max(200),
         photo: z.string().max(200).optional(),
@@ -24,8 +24,9 @@ export const findPictures = createServerFn({ method: "POST" })
     const { findRealPicture } = await import("./pictures.server");
     const results = await Promise.all(
       data.items.map(async (it) => {
-        const { photo, ...rest } = it;
-        const hit = await findRealPicture(data.fandom, data.wiki, photo ? { ...rest, photo } : rest).catch(() => null);
+        const { photo, variant, ...rest } = it;
+        const request = { ...rest, ...(photo ? { photo } : {}), ...(variant ? { variant } : {}) };
+        const hit = await findRealPicture(data.fandom, data.wiki, request).catch(() => null);
         return { key: it.key, url: hit?.url ?? null, source: hit?.source ?? null };
       }),
     );

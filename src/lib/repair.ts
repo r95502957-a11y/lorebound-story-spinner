@@ -1,5 +1,6 @@
 // Self-repair helpers (pure, browser-safe): fix broken saved stories, retry flaky calls, explain failures plainly.
 import type { Story } from "./rp";
+import { repairVisuals } from "./context-visuals";
 
 const HUD = { location: "—", time: "—", chapter: "Chapter 1", condition: "—", nearby: [] as string[], threads: [] as string[] };
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
@@ -17,7 +18,7 @@ export function repairStory(raw: unknown): Story | null {
       let id = typeof m.id === "string" && m.id ? m.id : Math.random().toString(36).slice(2, 10);
       while (seen.has(id)) id = id + "x";
       seen.add(id);
-      return { ...m, id };
+      return { ...m, id, ...(m.visuals !== undefined ? { visuals: repairVisuals(m.visuals) } : {}) };
     });
   while (msgs.length && msgs[msgs.length - 1]!.role === "gm" && !msgs[msgs.length - 1]!.text.trim()) msgs = msgs.slice(0, -1);
   const hud = (s["hud"] && typeof s["hud"] === "object" ? s["hud"] : {}) as Record<string, unknown>;

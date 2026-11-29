@@ -56,7 +56,7 @@ export function applyPictures(s: Story, results: PicRes[]): Story {
       if (member?.portrait) return { ...v, image: member.portrait, status: "ready" as const, ...(member.source ? { source: member.source } : {}) };
       const hit = byKey.get(`visual:${m.id}:${v.key}`);
       if (!hit) return v;
-      if (hit.url) return { ...v, image: hit.url, source: hit.source ?? "wiki" as const, status: "ready" as const };
+      if (hit.url) return { ...v, image: hit.url, caption: v.kind === "place" ? `Location reference · ${v.name}` : v.caption, source: hit.source ?? "wiki" as const, status: "ready" as const };
       // Generate only when explicitly enabled; never invent an established character's design.
       const settings = visualSettings(s);
       if (settings.generation && v.kind !== "character") {

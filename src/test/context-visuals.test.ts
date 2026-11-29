@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyStory, exportJson, parseExport } from "@/lib/transfer";
-import { readCandidates, selectVisuals, visualBlockIndex, visualSettings, type VisualCandidate } from "@/lib/context-visuals";
+import { readCandidates, repairVisuals, selectVisuals, visibleVisuals, visualBlockIndex, visualSettings, type VisualCandidate } from "@/lib/context-visuals";
 import { applyPictures } from "@/lib/real-pictures";
 import { rewindTo } from "@/lib/timeline";
 
@@ -48,4 +48,12 @@ describe("context-aware visual policy", () => {
     expect(rewindTo(s, 0).messages).toEqual([]);
   });
   it("ignores malformed analysis", () => expect(readCandidates([null, { name: "wrong" }])).toEqual([]));
+  it("repairs malformed saved references without crashing", () => {
+    expect(repairVisuals("broken")).toEqual([]);
+    expect(repairVisuals([{ ...candidate, image: "javascript:bad" }])[0]?.image).toBe("");
+  });
+  it("changing to Minimal hides unimportant existing visuals", () => {
+    const s = { ...story(), visualSettings: { intensity: "minimal" as const, generation: false } };
+    expect(visibleVisuals(s, [{ ...candidate, important: false, key: "ref", image: "" }])).toEqual([]);
+  });
 });

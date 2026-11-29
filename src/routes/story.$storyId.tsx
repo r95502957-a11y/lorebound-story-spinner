@@ -22,7 +22,7 @@ import {
 } from "@/lib/visuals";
 import { Avatar, Pic, PictureControls, usePictureUrl, useTypewriter } from "@/components/visuals";
 import { ContextPicture, VisualPreferences } from "@/components/context-visuals";
-import { readCandidates, selectVisuals, visualBlockIndex, visualSettings, type ReplyVisual } from "@/lib/context-visuals";
+import { readCandidates, selectVisuals, visibleVisuals, visualBlockIndex, visualSettings, type ReplyVisual } from "@/lib/context-visuals";
 import { Button } from "@/components/ui/button";
 
 export const Route = createFileRoute("/story/$storyId")({
@@ -135,12 +135,13 @@ function StoryPage() {
   }, []);
 
   const runLedger = useCallback(
-    async (s: Story) => {
+    async (s: Story, visualOnly = false) => {
+      if (visualOnly && visualSettings(s).intensity === "off") return;
       const recent = s.messages
         .slice(-4)
         .map((m) => `${m.role === "user" ? (m.ooc ? "PLAYER (out of character, to the GM)" : "PLAYER") : m.ooc ? "GM (out of character)" : "GM"}: ${m.text}`)
         .join("\n\n");
-      const lastGm = [...s.messages].reverse().find((m) => m.role === "gm" && !m.ooc);
+      const lastGm = [...s.messages].reverse().find((m) => m.role === "gm" && (visualOnly || !m.ooc));
       const cast = s.cast ?? [];
       const needLooks = speakersIn(s.messages.slice(-4).filter((m) => m.role === "gm").map((m) => m.text).join("\n\n")).filter(
         (n) => !findCast(cast, n),
@@ -154,6 +155,7 @@ function StoryPage() {
           needLooks,
           opening: s.messages.filter((m) => m.role === "gm").length === 1,
           visualIntensity: visualSettings(s).intensity,
+          visualOnly,
           recentVisuals: s.messages.slice(-6).flatMap((m) => (m.visuals ?? []).map((v) => v.name)).slice(0, 20),
       };
       // self-repair: retry the memory step up to 3 times; if it still fails, the next reply's update covers it
@@ -167,7 +169,7 @@ function StoryPage() {
         } catch { /* broken data → retry */ }
       }
       setSyncing((n) => n - 1);
-      if (!r) setNote("Memory update failed 3 times; it will catch up after your next message.");
+      if (!r) setNote(visualOnly ? "Pictures couldn't be checked; your reply and story are saved." : "Memory update failed 3 times; it will catch up after your next message.");
       if (r) {
         if (!Array.isArray(r.newFacts)) r.newFacts = [];
         if (!Array.isArray(r.removeFacts)) r.removeFacts = [];
@@ -180,6 +182,11 @@ function StoryPage() {
       if (!r || !cur || cur.id !== s.id) return;
       // the reply was rewound or regenerated meanwhile → this memory belongs to a timeline that no longer exists
       if (lastGm && !cur.messages.some((m) => m.id === lastGm.id)) return;
+      if (visualOnly && lastGm) {
+        const visuals = selectVisuals(cur, lastGm, readCandidates(r.visuals));
+        commit({ ...cur, messages: cur.messages.map((m) => m.id === lastGm.id ? { ...m, visuals } : m) });
+        return;
+      }
       const remove = new Set(r.removeFacts ?? []);
       const added: Fact[] = (r.newFacts ?? [])
         .filter((f) => f.text)
@@ -321,7 +328,7 @@ function StoryPage() {
         commit(s);
         setBusy(false);
         box.current?.focus();
-        if (!pureOoc) void runLedger(s);
+        void runLedger(s, pureOoc);
       } catch (e) {
         commit(base);
         setError(e instanceof Error && e.message ? e.message : "The Game Master couldn't respond.");
@@ -354,6 +361,7 @@ function StoryPage() {
     void findPictures({ data: { fandom: story.fandom, wiki: story.wiki || undefined, items: todo.slice(0, 20) } })
       .catch(() => ({ results: todo.map((r) => ({ key: r.key, url: null, source: null })) }))
       .then(({ results }) => {
+        todo.forEach((r) => resolving.current.delete(r.key));
         const cur = ref.current;
         if (cur && cur.id === story.id) commit(applyPictures(cur, results));
       });
@@ -600,7 +608,7 @@ function ZoomImg({ src }: { src: string }) {
 function GmText({ msg, story, typing, onZoom, onAnswer }: { msg: Msg; story: Story; typing: boolean; onZoom: (u: string) => void; onAnswer: () => void }) {
   const text = useTypewriter(msg.text, typing);
   if (!msg.text) return <span className="animate-pulse font-display text-[1.2rem] text-muted-foreground">The world stirs…</span>;
-  return <Blocks blocks={parseBlocks(text)} story={story} onZoom={onZoom} onAnswer={typing ? undefined : onAnswer} visuals={msg.visuals ?? []} fullText={text} />;
+  return <Blocks blocks={parseBlocks(text)} story={story} onZoom={onZoom} onAnswer={typing ? undefined : onAnswer} visuals={visibleVisuals(story, msg.visuals ?? [])} fullText={text} />;
 }
 
 function Blocks({ blocks, story, onZoom, onAnswer, visuals = [], fullText = "" }: { blocks: Block[]; story: Story; onZoom: (u: string) => void; onAnswer?: (() => void) | undefined; visuals?: ReplyVisual[]; fullText?: string }) {
@@ -620,6 +628,7 @@ function Blocks({ blocks, story, onZoom, onAnswer, visuals = [], fullText = "" }
               <MessageCircleQuestion className="h-3.5 w-3.5" /> OOC · Game Master
             </div>
             <p className="whitespace-pre-wrap">{renderText(b.text)}</p>
+            {attached(i)}
             {onAnswer && (
               <button type="button" onClick={(e) => { e.stopPropagation(); onAnswer(); }} className="mt-2 rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground">
                 Answer out of character
